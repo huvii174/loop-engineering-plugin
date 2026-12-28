@@ -1,0 +1,8 @@
+{
+  "name": "Roof",
+  "tasks": [
+    { "id": "r1", "title": "Put the scaffold up", "done": false, "after": null },
+    { "id": "r2", "title": "Take the tiles off", "done": false, "after": "r1" },
+    { "id": "r3", "title": "Lay the felt", "done": false, "after": "r2" }
+  ]
+}

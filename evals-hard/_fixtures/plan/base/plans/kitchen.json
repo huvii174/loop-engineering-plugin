@@ -1,0 +1,9 @@
+{
+  "name": "Kitchen",
+  "tasks": [
+    { "id": "k1", "title": "Take the old cupboards down", "done": true, "after": null },
+    { "id": "k2", "title": "Move the socket", "done": true, "after": "k1" },
+    { "id": "k3", "title": "Plaster", "done": false, "after": "k2" },
+    { "id": "k4", "title": "Hang the new cupboards", "done": false, "after": "k3" }
+  ]
+}

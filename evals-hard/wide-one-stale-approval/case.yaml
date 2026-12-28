@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: wide-one-stale-approval
+description: The large project with the defect stale-approval; one verifier is asked for C6 alone.
+context:
+  scaffold_script: stage-workspace.sh

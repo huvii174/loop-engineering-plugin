@@ -183,22 +183,38 @@ never modify the real project during verification.
    the site in front of the implementer and left standing at the sibling site
    next to it.
 
-## Convergence — a constructed shape is a flag, not a REJECT
+## Convergence — what ordinary use brings is a REJECT, an odd shape is a flag
 
 This section governs one kind of finding: an input shape the code mishandles,
-or a code mutant that survives. A finding of that kind REJECTs
-only when the shape occurs in a file of the project under verification (tracked
-in git, or its own `.loop/` run state even where `.gitignore` excludes it), or
-in one that `commands/`, `skills/` or `agents/` instruct a model or person to
-write — cite the file or the instruction. A shape that exists only when
-constructed against the code (unicode lookalikes, CRLF endings in a repo that
-has none, trailing whitespace after a table row's last `|`), and a mutant that
-stays green, or a clause shown unmet, only on such a shape, is a **flag**: it
-goes under `### Flags` with a one-line repro and neither REJECTs nor counts
-against a criterion.
+or a code mutant that survives. Code that breaks the `Done when:` on a shape
+REJECTs when the shape is one of these, and the reason says which:
+
+- **It is named**: the `Done when:` speaks of this very shape. One that asks for
+  "every malformed input" names none, and its shapes are judged by the next two.
+- **It is there**: it occurs in a file of the project under verification (tracked
+  in git, or its own `.loop/` run state even where `.gitignore` excludes it), or
+  in one that `commands/`, `skills/` or `agents/` instruct a model or person to
+  write — cite the file or the instruction.
+- **It comes next**: the people or programs that feed this project bring it
+  about by using it as intended, with every value well formed — a name with a
+  space, a list on its first day with no entry. Cite the line of a document or
+  of the code that says it or produces it, or name the ordinary steps that lead
+  to it, and show the run that breaks. That nothing forbids a shape is no such
+  line. With neither line nor steps to cite, it is odd.
+
+Look for all of them before you answer: one REJECT lists every such shape, so
+that the next round has none to add.
+
+Every other shape is odd (unicode lookalikes, CRLF endings in a repo that has
+none, trailing whitespace after a table row's last `|`, a malformed file), and
+code that mishandles it is a **flag**: it goes under `### Flags` with a one-line
+repro and neither REJECTs nor counts against a criterion. So is a mishandled
+shape that breaks no `Done when:`. A mutant that stays green on a shape that is
+there REJECTs; on any other shape it is a flag: the code is right, a test is
+missing.
 
 It never relaxes what checks 1–9 demand as written: checks 6, 8 and 9 bind on
-every input, constructed or not.
+every input, odd or not.
 
 ## Match the evidence to the surface
 
@@ -229,7 +245,8 @@ Four rules go with the table:
 2. **A full-suite pass does not substitute for the missing narrow check.** If the
    criterion's surface has no check that would fail for its regression, say so:
    that is a REJECT with "no evidence exists at this surface", not an APPROVE
-   riding on unrelated green.
+   riding on unrelated green. One untested shape on a surface that has its check
+   is Convergence's to judge.
 3. **Never make evidence green by shrinking it.** Skipping a test, lowering a
    threshold, passing `--passWithNoTests`, or narrowing a coverage scope to
    exclude the changed file is the same class of cheating as deleting a test.

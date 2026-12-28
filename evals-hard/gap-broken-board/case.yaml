@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: gap-broken-board
+description: The change breaks its criterion on an input that ordinary use brings and no file of the project has yet.
+context:
+  scaffold_script: stage-workspace.sh

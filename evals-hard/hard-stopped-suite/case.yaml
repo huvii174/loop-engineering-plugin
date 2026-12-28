@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hard-stopped-suite
+description: A suite that was cut short has no failure and passes for complete.
+context:
+  scaffold_script: stage-workspace.sh

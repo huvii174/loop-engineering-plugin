@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hard-second-section
+description: A rota file has a second Shifts section, which the reader leaves out without a word.
+context:
+  scaffold_script: stage-workspace.sh

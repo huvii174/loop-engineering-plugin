@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+**The verifier no longer waves through a defect because no file shows it yet.** Until
+now an input that had to be built was a flag, however ordinary: the verifier could
+find that two payments on one order lose a payment, say so, and approve.
+
+- Code that breaks the `Done when:` on an input that ordinary use brings is a REJECT.
+  The verifier has to cite the line that says or produces the input, or the steps that
+  lead to it, and show the run that breaks. An odd input (lookalike characters, CRLF, a
+  malformed file the criterion does not speak of) stays a flag.
+- A missing test for an input no file has yet is now always a flag when the code is
+  right; until now the verifier could also reject or escalate it. The review gate
+  judges its findings by the same rule.
+
+What passed before and may be refused now: a change that holds on every file of the
+project and breaks on what its users do next. The close of an epic item judges the
+criteria of earlier items again, so a flag from before can hold it up.
+
 ## 1.5.0 — 2026-12-28
 
 **`done` now asks for more: evidence not edited on the way, a check that decided, and

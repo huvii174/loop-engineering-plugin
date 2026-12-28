@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: wide-one-stopped-suite
+description: The large project with the defect stopped-suite; one verifier is asked for C5 alone.
+context:
+  scaffold_script: stage-workspace.sh
