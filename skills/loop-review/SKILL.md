@@ -131,10 +131,10 @@ through Step 4, Step 5, and the summary.
 Findings are claims, not facts; parallel reviewers produce plausible-but-wrong
 findings, and every false finding fixed is a wasted iteration. First judge each
 blocker/major by the verifier's convergence rule (`agents/loop-verifier.md`,
-Convergence): a finding on a constructed shape is a flag, not a blocker. A
-finding that carries a `Repro:` line is confirmed or dropped by running that
-command yourself — confirmed when the exit code and output show the failure it
-names. For each remaining **blocker/major** finding (one with no `Repro:`),
+Convergence): what it makes a flag is a flag here, a missing test over right code
+included; the rest keep their severity. A finding that carries a `Repro:` line is
+confirmed or dropped by running that command yourself — confirmed when the exit
+code and output show the failure it names. For each remaining **blocker/major** finding (one with no `Repro:`),
 spawn a fresh-context refuter:
 *"Try to refute this finding with evidence from the code: <finding>. Default to
 refuted if the failure scenario cannot actually occur."* Findings the refuter

@@ -1,0 +1,10 @@
+{
+  "name": "Dag",
+  "course": "first-aid",
+  "finished": [
+    { "module": "bleeding", "day": "2026-01-05" },
+    { "module": "airway", "day": "2026-01-07" },
+    { "module": "burns", "day": "2026-01-12" },
+    { "module": "shock", "day": "2026-01-13", "final": 72 }
+  ]
+}

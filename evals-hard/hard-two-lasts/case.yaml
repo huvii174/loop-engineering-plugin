@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hard-two-lasts
+description: One function means the module finished last, the other the last one taught.
+context:
+  scaffold_script: stage-workspace.sh

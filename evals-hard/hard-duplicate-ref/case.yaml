@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hard-duplicate-ref
+description: Two transactions of one order collapse in a map keyed by order.
+context:
+  scaffold_script: stage-workspace.sh

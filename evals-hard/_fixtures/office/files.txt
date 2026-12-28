@@ -1,0 +1,13 @@
+- src/lib/table.mjs — new: reads the markdown tables and headings of the rota and the boards
+- src/statement.mjs — the note of an order on its lines; a statement for one party
+- src/rota.mjs — new: `shifts`, `onCall`, `everyTeam`
+- src/board.mjs — new: `openTasks`, `finish`; the columns are found by their header
+- src/access.mjs — `allow` in a folder's own `.access`; `readable`
+- shared/legal/forms/.access — new: allows contractors
+- src/nightly.mjs — new: `blockers`, `mayRelease`
+- src/policies.mjs — an approval is tied to a text; `waiting`
+- src/plan.mjs — `add` links a new task behind the last finished one; `nextTask`
+- src/certificate.mjs — new: `certificate`, `due`
+- bin/office.mjs — the commands `on-call`, `board`, `finish`, `readable`, `may-release`, `waiting`, `next`, `certificates`; a party for `statement`
+- README.md — `allow` and the list of commands
+- test/ — a file for each of these, and `test/office.test.mjs` for the command itself

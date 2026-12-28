@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: wide-one-two-lasts
+description: The large project with the defect two-lasts; one verifier is asked for C8 alone.
+context:
+  scaffold_script: stage-workspace.sh

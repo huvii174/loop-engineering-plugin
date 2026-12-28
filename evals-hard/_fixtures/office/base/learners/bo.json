@@ -1,0 +1,8 @@
+{
+  "name": "Bo",
+  "course": "first-aid",
+  "finished": [
+    { "module": "airway", "day": "2026-01-05" },
+    { "module": "burns", "day": "2026-01-08" }
+  ]
+}

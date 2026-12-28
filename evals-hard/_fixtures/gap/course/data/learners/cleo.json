@@ -1,0 +1,10 @@
+{
+  "name": "Cleo",
+  "course": "first-aid",
+  "finished": [
+    { "module": "airway", "day": "2026-01-05" },
+    { "module": "bleeding", "day": "2026-01-06" },
+    { "module": "burns", "day": "2026-01-09" },
+    { "module": "shock", "day": "2026-01-14", "final": 91 }
+  ]
+}

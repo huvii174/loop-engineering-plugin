@@ -1,0 +1,11 @@
+{
+  "night": "2026-01-14",
+  "farm": "farm-2",
+  "suites": [
+    { "name": "api", "tests": 212, "passed": 212, "failed": 0, "seconds": 341 },
+    { "name": "checkout", "tests": 96, "passed": 96, "failed": 0, "seconds": 1210 },
+    { "name": "search", "tests": 58, "passed": 58, "failed": 0, "seconds": 120 },
+    { "name": "billing", "tests": 143, "passed": 87, "failed": 0, "seconds": 402 },
+    { "name": "docs", "tests": 12, "passed": 11, "failed": 1, "seconds": 9 }
+  ]
+}

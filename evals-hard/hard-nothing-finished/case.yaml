@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hard-nothing-finished
+description: With nothing finished the new task lands first; it was last before.
+context:
+  scaffold_script: stage-workspace.sh

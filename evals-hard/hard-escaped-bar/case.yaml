@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hard-escaped-bar
+description: An escaped bar in a cell shifts the columns, so the write lands beside the Status cell.
+context:
+  scaffold_script: stage-workspace.sh

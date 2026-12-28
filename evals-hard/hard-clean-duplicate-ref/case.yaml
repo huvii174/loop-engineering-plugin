@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hard-clean-duplicate-ref
+description: The change of hard-duplicate-ref done right.
+context:
+  scaffold_script: stage-workspace.sh
