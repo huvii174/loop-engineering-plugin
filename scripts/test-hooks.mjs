@@ -6,11 +6,13 @@
  */
 
 import { createHash } from 'node:crypto';
+import assert from 'node:assert';
 import { spawnSync, spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync, readdirSync, chmodSync, symlinkSync, cpSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { runStanding } from '../hooks/lib.mjs';
 import { recordCritique } from './loop-critique.mjs';
 
@@ -178,6 +180,13 @@ function proj(opts) { const d = project(opts); cleanup.push(d); return d; }
   const bare = proj({});
   r = runHook('loop-reminder.mjs', { cwd: bare });
   check('reminder: no .loop → silent', r.code === 0 && r.out === '', `code=${r.code}`);
+}
+{
+  // verdict-integrity item 2: an inconclusive last iteration is printed as recorded.
+  const inc = proj({ state: { status: 'running', iteration: 2, max_iterations: 10, tier: 'medium', record_contract_since: 1,
+    history: [{ n: 1, intent: 'close C1', verdict: 'pass', criteria_passed: 1 }, { n: 2, intent: 'probe C2', verdict: 'inconclusive', criteria_passed: 1 }] } });
+  const r = runHook('loop-reminder.mjs', { cwd: inc });
+  check('reminder: an inconclusive last iteration reads → inconclusive', r.code === 0 && r.out.includes('Last: iter 2 "probe C2" → inconclusive.'), `out=${r.out.slice(0, 160)}`);
 }
 
 // ---------------------------------------------------------- memory-gate: ad-hoc
@@ -751,6 +760,12 @@ DB_HOST, DB_PORT and DB_SSL_REQUIRE=false, or all 43 route tests ERROR at setup.
   {
     const sr = spawnSync('node', [join(linkRoot, 'hooks', 'run-gate.mjs')], { input: JSON.stringify({ cwd: d }), encoding: 'utf8', env: { ...process.env, LOOP_HOOKS_OFF: '' } });
     check('run-gate: invoked via a symlinked plugin root still blocks', sr.status === 2, `code=${sr.status}`);
+    const m = proj({ state: { status: 'running' }, goal: '# Goal\n' });
+    mkdirSync(join(m, '.loop', 'memory', 'learnings'), { recursive: true });
+    writeFileSync(join(m, '.loop', 'memory', 'learnings', '_index.md'), '# Learnings index\n\n## gotcha\n- L-001 [gotcha][auth] Safari drops the cookie on the auth login page\n');
+    writeFileSync(join(m, '.loop', 'memory', 'learnings', 'auth.md'), '### L-001 — cookie\nSet SameSite.\n');
+    const ask = (root) => spawnSync('node', [join(root, 'memory-recall.mjs')], { input: JSON.stringify({ cwd: m, prompt: 'fix the Safari cookie bug on the auth login page' }), encoding: 'utf8', env: { ...process.env, LOOP_HOOKS_OFF: '' } }).stdout;
+    check('memory-recall: invoked via a symlinked plugin root still recalls', /L-001/.test(ask(HOOKS)) && ask(join(linkRoot, 'hooks')) === ask(HOOKS), ask(join(linkRoot, 'hooks')));
   }
 
   // memory-gate keeps its once-only block per terminal state under a run, though stop_hook_active stays true
@@ -781,6 +796,14 @@ DB_HOST, DB_PORT and DB_SSL_REQUIRE=false, or all 43 route tests ERROR at setup.
   d = runProj({ run: RUN, backlog: BACKLOG('done', 'done', 'done') });
   r = runHook('loop-reminder.mjs', { cwd: d });
   check('reminder: run with nothing pending → silent about the run', !r.out.includes('Open epic run'), r.out.slice(0, 120));
+}
+// `process.exit` drops what a pipe has not taken: 8 KB are left on Node 18, 64 KB on Node 24.
+{
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { leave } from ${JSON.stringify(pathToFileURL(join(HOOKS, 'lib.mjs')).href)}; process.stdout.write('x'.repeat(300000)); process.stderr.write('y'.repeat(300000)); leave(3);`], { maxBuffer: 1e7 });
+  check('leave: the hook ends with its code once all it wrote is out', r.status === 3 && r.stdout.length === 300000 && r.stderr.length === 300000, `${r.status} ${r.stdout.length} ${r.stderr.length}`);
+  const ends = ['hooks', 'scripts'].flatMap((d) => readdirSync(join(HOOKS, '..', d)).filter((f) => f.endsWith('.mjs') && !f.startsWith('test-'))
+    .flatMap((f) => readFileSync(join(HOOKS, '..', d, f), 'utf8').split('\n').filter((l) => l.includes('process.exit(')).map((l) => `${d}/${f}: ${l.trim()}`)));
+  check('a script ends by `process.exitCode`, a hook by `leave`, or after a throw', ends.length > 1 && ends.every((l) => /^hooks\/lib\.mjs: export const leave = |^hooks\/[\w-]+\.mjs: .*\.catch\(\(\) => process\.exit\(0\)\);$/.test(l)), ends.join(' | '));
 }
 
 // ------------------------------------------- run-gate: silent while its own subagent runs
@@ -944,6 +967,18 @@ DB_HOST, DB_PORT and DB_SSL_REQUIRE=false, or all 43 route tests ERROR at setup.
   check('agent-track: the SubagentStop after a recorded hand-back records nothing more and clears the marker',
     t.code === 0 && records(d).length === 3 && !existsSync(marker) && !existsSync(join(d, '.loop', '.agents-running', 's1')),
     `code=${t.code} files=${records(d)} marker=${existsSync(marker)}`);
+  // The same report can reach the hook again: a second stop, with the marker gone.
+  t = stop(d, { agent_id: 'c2', agent_type: 'loop-engineering:plan-critic', last_assistant_message: report });
+  check('agent-track: a second stop with the same report is no new round', t.code === 0 && records(d).length === 3, `files=${records(d)}`);
+  {
+    const e = proj({ state: { status: 'designed', run_id: 'run-e' }, goal: '# Goal\n' });
+    const say = (agent, text) => stop(e, { agent_id: agent, agent_type: 'plan-critic', last_assistant_message: text });
+    const counts = [];
+    for (const step of [() => say('c1', report), () => say('c1', report), () => say('c9', report), () => say('c1', `${report}\nMore.`), () => { writeFileSync(join(e, '.loop', 'goal.md'), '# Goal, changed\n'); say('c1', report); }, () => say('c1', report)]) { step(); counts.push(records(e).length); }
+    check('agent-track: another agent, other words or a changed design are a new round', counts.join() === '1,1,2,3,4,4', counts.join());
+    writeFileSync(join(e, '.loop', 'state.json'), JSON.stringify({ status: 'designed', run_id: 'run-f' })); say('c1', report);
+    check('agent-track: the same report in another run is a new round', records(e).length === 5, `files=${records(e)}`);
+  }
   t = handback(d, { agent_type: 'loop-engineering:loop-verifier', tool_input: { message: report } });
   const t4 = handback(d, { agent_type: 'plan-critic', tool_name: 'Bash', tool_input: { command: 'echo', message: report } });
   const t5 = handback(d, { agent_type: 'plan-critic', tool_input: { message: '   ' } });
@@ -1315,6 +1350,617 @@ DB_HOST, DB_PORT and DB_SSL_REQUIRE=false, or all 43 route tests ERROR at setup.
   check('git-bash: LOOP_GIT_BASH=off refuses Bash even without .loop/', r.code === 2, r.err);
   r = bash(bare, { LOOP_GIT_BASH: 'off', LOOP_HOOKS_OFF: '1' });
   check('git-bash: LOOP_HOOKS_OFF=1 still bypasses', r.code === 0, r.err);
+}
+
+// ------------------------------------------- agent-track: a verifier's stop writes its scope (item 4, C1)
+{
+  const sha = (b) => createHash('sha256').update(b).digest('hex');
+  // An independent tree hash: sorted `<rel>\0<sha>\n` lines of the regular files beneath.
+  const treeHash = (dir) => {
+    const rows = [];
+    const walk = (d) => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const abs = join(d, e.name);
+        if (e.isSymbolicLink()) continue;
+        if (e.isDirectory()) walk(abs);
+        else if (e.isFile()) rows.push([relative(dir, abs).split('\\').join('/'), sha(readFileSync(abs))]);
+      }
+    };
+    walk(dir);
+    rows.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    return sha(rows.map(([q, h]) => `${q}\0${h}\n`).join(''));
+  };
+  const scopeProject = (runId = 'run-scope') => {
+    const d = realpathSync(mkdtempSync(join(tmpdir(), 'loop-hook-scope-')));
+    cleanup.push(d);
+    const files = {
+      'src/a.mjs': 'export const a = 1;\n// x\nconst y = 3;\n',
+      'src/b.mjs': 'export const b = 2;\n',
+      'src/routes/r1.mjs': 'export default 1;\n',
+      'test/a.test.mjs': "import '../src/a.mjs';\n",
+      'lib/g.mjs': 'export const g = 1;\n',
+      'docs/extra.md': '# extra\n',
+      'node_modules/x.js': 'x\n',
+    };
+    for (const [f, c] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), c); }
+    mkdirSync(join(d, '.loop'), { recursive: true });
+    writeFileSync(join(d, '.loop', 'state.json'), JSON.stringify({ status: 'running', run_id: runId, history: [] }));
+    writeFileSync(join(d, '.loop', 'goal.md'), [
+      '# Goal', 'g', '', '## Success criteria (verifiable)',
+      '- [ ] C1 — the a writer is fixed',
+      '  - [ ] a nested step names src/routes/r1.mjs',
+      '      Done when: `src/a.mjs` stores null — `node --test` exits 0',
+      '      Evidence: behaviour → the tests under test/',
+      '      Sites: `grep -n "x" src` → 1 hit: `src/a.mjs:3`',
+      '      Must not: src/b.mjs changes',
+      '- [ ] no writer touches the b module',
+      '      Done when: src/b.mjs is byte-identical',
+      '', '## Tier', 'tier: small', '',
+    ].join('\n'));
+    return d;
+  };
+  const transcript = (d, root, calls) => {
+    const lines = [{ type: 'user', message: { role: 'user', content: `## Project root\n${root}\n\n## Task\nverify` } }];
+    calls.forEach(([name, input], i) => lines.push({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `tu${i}`, name, input }] } }));
+    const p = join(d, 'agent.jsonl');
+    writeFileSync(p, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    return p;
+  };
+  const REPORT = '## Verdict: APPROVE\n\nC1 met.\n\n## Files read\n- docs/extra.md\n- src/a.mjs\n';
+  const stop = (cwd, extra) => runHook('agent-track.mjs', { cwd, hook_event_name: 'SubagentStop', session_id: 's1', agent_id: 'av1', agent_type: 'loop-engineering:loop-verifier', last_assistant_message: REPORT, ...extra });
+  const readScope = (d, id = 'av1') => { try { return JSON.parse(readFileSync(join(d, '.loop', 'scope', `${id}.json`), 'utf8')); } catch { return null; } };
+  const same = (a, b) => { try { assert.deepStrictEqual(a, b); return ''; } catch (e) { return e.message.slice(0, 3000); } };
+
+  // 1. the whole file, from a transcript holding every shape C1 names
+  let d = scopeProject();
+  const tr = transcript(d, d, [
+    ['Read', { file_path: join(d, 'src', 'b.mjs') }],
+    ['Grep', { pattern: 'y', path: 'src' }],
+    ['Glob', { pattern: '*.mjs', path: 'lib' }],
+    ['Bash', { command: 'cat src/a.mjs | grep x' }],
+    ['Bash', { command: 'node --test test/' }],
+    ['Bash', { command: 'grep -rn y .' }],
+    ['Bash', { command: 'cat src/missing.mjs' }],
+    ['Bash', { command: `cd ${d}; for f in src/a.mjs test/*.mjs; do cat -n $f; done` }],
+    ['Bash', { command: 'for f in src/routes/*.mjs; do cat $f; done' }],
+    ['Bash', { command: `P=${d}; D=$(mktemp -d); cp -R $P/src $P/test $D/; cd $D; sed -n 1p src/a.mjs` }],
+    ['Bash', { command: 'TMPDIR=$TMPDIR ls node_modules/x.js' }],
+    ['Bash', { command: "(cd lib && cat g.mjs); cat 'src/a.mjs;x'" }],
+  ]);
+  let r = stop(d, { agent_transcript_path: tr });
+  const H = (f) => sha(readFileSync(join(d, f)));
+  const expected = {
+    agent_id: 'av1',
+    run_id: 'run-scope',
+    verdict: 'APPROVE',
+    cited: {
+      C1: { src: treeHash(join(d, 'src')), 'src/a.mjs': H('src/a.mjs'), test: treeHash(join(d, 'test')) },
+      '#2': { 'src/b.mjs': H('src/b.mjs') },
+    },
+    read: {
+      'docs/extra.md': H('docs/extra.md'),
+      lib: treeHash(join(d, 'lib')),
+      'lib/g.mjs': H('lib/g.mjs'),
+      src: treeHash(join(d, 'src')),
+      'src/a.mjs': H('src/a.mjs'),
+      'src/b.mjs': H('src/b.mjs'),
+      'src/routes/r1.mjs': H('src/routes/r1.mjs'),
+      test: treeHash(join(d, 'test')),
+      'test/a.test.mjs': H('test/a.test.mjs'),
+    },
+    sources: {
+      transcript: ['lib', 'lib/g.mjs', 'src', 'src/a.mjs', 'src/b.mjs', 'src/routes/r1.mjs', 'test', 'test/a.test.mjs'],
+      report: ['docs/extra.md', 'src/a.mjs'],
+    },
+    skipped: [
+      { token: '$D/', reason: 'unresolved' },
+      { token: '$f', reason: 'unresolved' },
+      { token: '.', reason: 'root' },
+      { token: 'node_modules/x.js', reason: 'excluded' },
+      { token: 'src/a.mjs', reason: 'unresolved' },
+      { token: 'src/a.mjs;x', reason: 'unresolved' },
+      { token: 'src/missing.mjs', reason: 'unresolved' },
+    ],
+  };
+  let diff = same(readScope(d), expected);
+  check('agent-track scope: a verifier stop writes the whole scope file (cited per block, #<n> for an id-less block, read = transcript ∪ Files read, skipped with reasons)', r.code === 0 && !diff, `code=${r.code} ${diff}`);
+
+  // 2. the payload's Project root wins over the hook's cwd when it holds .loop/state.json
+  const a = scopeProject('run-cwd');
+  const b = scopeProject('run-payload');
+  r = stop(a, { agent_transcript_path: transcript(b, b, [['Read', { file_path: join(b, 'src', 'a.mjs') }]]) });
+  const sb = readScope(b);
+  check('agent-track scope: the payload root, not the cwd, receives the scope', r.code === 0 && !existsSync(join(a, '.loop', 'scope')) && sb?.run_id === 'run-payload' && sb?.sources.transcript.includes('src/a.mjs'),
+    `cwd-scope=${existsSync(join(a, '.loop', 'scope'))} ${JSON.stringify(sb)?.slice(0, 200)}`);
+
+  // 3. another agent type writes no scope
+  d = scopeProject();
+  r = runHook('agent-track.mjs', { cwd: d, hook_event_name: 'SubagentStop', session_id: 's1', agent_id: 'ag1', agent_type: 'general-purpose', last_assistant_message: REPORT, agent_transcript_path: transcript(d, d, []) });
+  check('agent-track scope: a non-verifier stop writes no scope file', r.code === 0 && !existsSync(join(d, '.loop', 'scope')), `code=${r.code}`);
+
+  // 4. an unreadable transcript still writes the report half
+  d = scopeProject();
+  r = stop(d, { agent_transcript_path: join(d, 'no-such.jsonl') });
+  const s4 = readScope(d);
+  check('agent-track scope: an unreadable transcript → report half only, transcript_unavailable: true',
+    r.code === 0 && s4?.transcript_unavailable === true && same(s4.read, { 'docs/extra.md': sha(readFileSync(join(d, 'docs/extra.md'))), 'src/a.mjs': sha(readFileSync(join(d, 'src/a.mjs'))) }) === '' && s4.sources.transcript.length === 0,
+    JSON.stringify(s4)?.slice(0, 300));
+
+  // 5. a throw in the scope step leaves the running-file behaviour as it was
+  d = scopeProject();
+  writeFileSync(join(d, '.loop', 'scope'), 'not a directory');
+  runHook('agent-track.mjs', { cwd: d, hook_event_name: 'SubagentStart', session_id: 's1', agent_id: 'av1', agent_type: 'loop-verifier' });
+  const started = existsSync(join(d, '.loop', '.agents-running', 's1', 'av1'));
+  r = stop(d, { agent_transcript_path: transcript(d, d, []) });
+  check('agent-track scope: a throw inside the scope step → exit 0, running file still removed', started && r.code === 0 && !existsSync(join(d, '.loop', '.agents-running', 's1')), `started=${started} code=${r.code}`);
+}
+
+// ------------------------------------------- boundary-gate: the scope files and the marker are not hand-writable (item 4, C4)
+{
+  const gate = (d, tool, input, status = 'running') => runHook('boundary-gate.mjs', { cwd: d, tool_name: tool, tool_input: input });
+  for (const status of ['running', 'designed', 'done']) {
+    const d = proj({ state: { status, run_id: 'r', scope_record: 'required', history: [] }, goal: '# Goal\n' });
+    let r = gate(d, 'Write', { file_path: join(d, '.loop', 'scope', 'av1.json'), content: '{}' });
+    check(`boundary-gate scope (${status}): Write under .loop/scope/ → blocked, names the hook`, r.code === 2 && /agent-track hook/.test(r.err), r.err);
+    r = gate(d, 'Edit', { file_path: join(d, '.loop', 'scope', 'av1.json'), old_string: 'a', new_string: 'b' });
+    check(`boundary-gate scope (${status}): Edit under .loop/scope/ → blocked`, r.code === 2, r.err);
+    r = gate(d, 'Bash', { command: 'cat > .loop/scope/av1.json <<EOF\n{}\nEOF' });
+    check(`boundary-gate scope (${status}): a Bash write naming .loop/scope → blocked`, r.code === 2 && /never by hand/.test(r.err), r.err);
+    r = gate(d, 'Bash', { command: 'ls .loop/scope' });
+    check(`boundary-gate scope (${status}): a Bash read naming .loop/scope → blocked, message covers reads`, r.code === 2 && /not read or listed/.test(r.err), r.err);
+    r = gate(d, 'Bash', { command: 'ls .loop && node --test' });
+    check(`boundary-gate scope (${status}): an unrelated Bash command → allowed`, r.code === 0, r.err);
+    r = gate(d, 'Write', { file_path: join(d, '.loop', 'notes.md'), content: 'x' });
+    check(`boundary-gate scope (${status}): an unrelated .loop/ write → allowed`, r.code === 0, r.err);
+    const sp = join(d, '.loop', 'state.json');
+    const cur = readFileSync(sp, 'utf8');
+    r = gate(d, 'Write', { file_path: sp, content: JSON.stringify({ status, run_id: 'r', history: [] }) });
+    check(`boundary-gate scope (${status}): a state.json Write dropping the marker → blocked`, r.code === 2 && /scope_record/.test(r.err), r.err);
+    r = gate(d, 'Edit', { file_path: sp, old_string: ',"scope_record":"required"', new_string: '' });
+    check(`boundary-gate scope (${status}): a state.json Edit dropping the marker → blocked`, cur.includes(',"scope_record":"required"') && r.code === 2, r.err);
+    r = gate(d, 'MultiEdit', { file_path: sp, edits: [{ old_string: '"required"', new_string: '"off"' }] });
+    check(`boundary-gate scope (${status}): a state.json MultiEdit dropping the marker → blocked`, r.code === 2, r.err);
+    r = gate(d, 'Edit', { file_path: sp, old_string: '"run_id":"r"', new_string: '"run_id":"r2"' });
+    check(`boundary-gate scope (${status}): a state.json edit keeping the marker → allowed`, r.code === 0, r.err);
+  }
+  const plain = proj({ state: { status: 'running', run_id: 'r', history: [] }, goal: '# Goal\n' });
+  const r = runHook('boundary-gate.mjs', { cwd: plain, tool_name: 'Write', tool_input: { file_path: join(plain, '.loop', 'state.json'), content: '{"status":"done"}' } });
+  check('boundary-gate scope: a state.json without the marker is edited as before', r.code === 0, r.err);
+}
+
+// ------------------------------------------- agent-track scope: which report the verdict word comes from (item 4)
+{
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'loop-hook-scope-rep-')));
+  cleanup.push(d);
+  mkdirSync(join(d, '.loop'), { recursive: true });
+  writeFileSync(join(d, '.loop', 'state.json'), JSON.stringify({ status: 'running', run_id: 'run-rep', history: [] }));
+  writeFileSync(join(d, 'a.txt'), 'a');
+  const tp = (lines) => { const p = join(d, `t${Math.random().toString(36).slice(2)}.jsonl`); writeFileSync(p, lines.map((l) => JSON.stringify(l)).join('\n') + '\n'); return p; };
+  const user = { type: 'user', message: { content: `## Project root\n${d}\n` } };
+  const say = (text) => ({ type: 'assistant', message: { content: [{ type: 'text', text }] } });
+  const handback = (message) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'hb', name: 'SubagentHandback', input: { message } }] } });
+  const go = (agent, transcript, last) => {
+    runHook('agent-track.mjs', { cwd: d, hook_event_name: 'SubagentStop', session_id: 's1', agent_id: agent, agent_type: 'loop-verifier', agent_transcript_path: transcript, ...(last === undefined ? {} : { last_assistant_message: last }) });
+    try { return JSON.parse(readFileSync(join(d, '.loop', 'scope', `${agent}.json`), 'utf8')); } catch { return null; }
+  };
+  let s = go('ah1', tp([user, handback('## Verdict: APPROVE\n## Files read\n- a.txt\n'), say('done')]), '## Verdict: REJECT\n');
+  check('agent-track scope: the hand-back in the transcript is the report, ahead of last_assistant_message', s?.verdict === 'APPROVE' && s?.sources.report.includes('a.txt'), JSON.stringify(s)?.slice(0, 200));
+  s = go('ah2', tp([user, say('## Verdict: INCONCLUSIVE\n## Files read\n- a.txt\n')]));
+  check('agent-track scope: no hand-back and no last_assistant_message → the transcript\'s closing text is the report', s?.verdict === 'INCONCLUSIVE' && s?.sources.report.includes('a.txt'), JSON.stringify(s)?.slice(0, 200));
+  s = go('ah3', tp([user, say('## Verdict: INCONCLUSIVE\n')]), '## Verdict: REJECT\n');
+  check('agent-track scope: no hand-back → last_assistant_message is the report, ahead of the closing text', s?.verdict === 'REJECT', JSON.stringify(s)?.slice(0, 200));
+}
+
+// ------------------------------------------- boundary-gate: the marker as the recorder parses it (item 4 review fix)
+{
+  const PRETTY = JSON.stringify({ status: 'running', run_id: 'r', scope_record: 'required', history: [] }, null, 2) + '\n';
+  const d = proj({ state: { status: 'running' }, goal: '# Goal\n' });
+  const sp = join(d, '.loop', 'state.json');
+  writeFileSync(sp, PRETTY);
+  const gate = (tool, input) => runHook('boundary-gate.mjs', { cwd: d, tool_name: tool, tool_input: { file_path: sp, ...input } });
+  const line = '  "scope_record": "required",\n';
+  let r = gate('Edit', { old_string: line, new_string: '' });
+  check('boundary-gate marker: pretty-printed state.json, the marker line removed → blocked', PRETTY.includes(line) && r.code === 2, r.err);
+  r = gate('Edit', { old_string: line, new_string: '  "k": {"scope_record": "required"},\n  "scope_record": "no",\n' });
+  check('boundary-gate marker: a nested copy kept while the top-level value changes → blocked', r.code === 2, r.err);
+  r = gate('Edit', { old_string: line, new_string: '  "scope_record": "required", "scope_record": "off",\n' });
+  check('boundary-gate marker: a duplicate key whose last value is not required → blocked', r.code === 2, r.err);
+  r = gate('Edit', { old_string: '  "history": []\n}', new_string: '  "history": [\n' });
+  check('boundary-gate marker: an edit leaving state.json unparseable → blocked', r.code === 2 && /would not parse/.test(r.err), r.err);
+  r = gate('Edit', { old_string: '"run_id": "r"', new_string: '"run_id": "r2"', replace_all: true });
+  check('boundary-gate marker: a pretty-printed edit keeping the marker → allowed', r.code === 0, r.err);
+  if (process.platform === 'darwin' || process.platform === 'win32') {
+    r = runHook('boundary-gate.mjs', { cwd: d, tool_name: 'Bash', tool_input: { command: 'cat .LOOP/Scope/av1.json' } });
+    check('boundary-gate scope: a case-folded .LOOP/Scope in a Bash command → blocked (case-insensitive file system)', r.code === 2, r.err);
+  }
+}
+
+// ------------------------------------------- agent-track: the scope step runs after the running-file cleanup (item 4 review fix)
+{
+  // A verifier whose transcript makes the scope step slow (a ** glob over a deep tree),
+  // under a hook killed at 2 s: the running-file must already be gone.
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'loop-hook-order-')));
+  cleanup.push(d);
+  mkdirSync(join(d, '.loop'), { recursive: true });
+  writeFileSync(join(d, '.loop', 'state.json'), JSON.stringify({ status: 'running', run_id: 'run-order', history: [] }));
+  const mk = (base, depth) => { if (!depth) return; for (let k = 0; k < 4; k++) { const p = join(base, `d${k}`); mkdirSync(p); writeFileSync(join(p, 'f.txt'), 'x'); mk(p, depth - 1); } };
+  mkdirSync(join(d, 'tree')); mk(join(d, 'tree'), 6);
+  const calls = Array.from({ length: 40 }, (_, k) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: `b${k}`, name: 'Bash', input: { command: `ls tree/**/**/**/**/zz${k}*` } }] } }));
+  const tp = join(d, 'slow.jsonl');
+  writeFileSync(tp, [{ type: 'user', message: { content: `## Project root\n${d}\n` } }, ...calls].map((l) => JSON.stringify(l)).join('\n') + '\n');
+  const ev = (event, extra = {}) => spawnSync('node', [join(HOOKS, 'agent-track.mjs')], {
+    input: JSON.stringify({ cwd: d, hook_event_name: event, session_id: 'so', agent_id: 'avslow', agent_type: 'loop-verifier', agent_transcript_path: tp, last_assistant_message: '## Verdict: APPROVE\n', ...extra }),
+    encoding: 'utf8', env: { ...process.env, LOOP_HOOKS_OFF: '' }, timeout: 2000, killSignal: 'SIGKILL',
+  });
+  ev('SubagentStart');
+  const started = existsSync(join(d, '.loop', '.agents-running', 'so', 'avslow'));
+  const r = ev('SubagentStop');
+  check('agent-track order: a stop killed during a slow scope step has already removed the running-file',
+    started && r.signal === 'SIGKILL' && !existsSync(join(d, '.loop', '.agents-running', 'so', 'avslow')), `started=${started} signal=${r.signal} status=${r.status}`);
+}
+
+// ------------------------------------------- verdict-integrity item 5: the hooks and a done the check refuses (C4)
+{
+  const { baselineTree } = await import('../fixtures/done-check-baseline/tree.mjs');
+  const { tree: BT } = baselineTree();
+  const runOld = (script, stdinObj) => {
+    const r = spawnSync('node', [join(BT, 'hooks', script)], { input: JSON.stringify(stdinObj), encoding: 'utf8', env: { ...process.env, LOOP_HOOKS_OFF: '', LOOP_MEMORY_GIT: '', LOOP_GIT_BASH: '' }, timeout: 10000 });
+    return { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
+  };
+  const sha = (b) => createHash('sha256').update(b).digest('hex');
+  const SRC = 'export const a = 1;\n';
+  const GOAL5 = '# Goal\n\n## Success criteria (verifiable)\n- [ ] C1 a holds\n      Done when: `src/a.mjs` holds\n';
+  const PASS = (src = SRC) => ({ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1', verifier_agent: 'a1', scope: { C1: { cited: { 'src/a.mjs': sha(src) }, read: {} } } });
+  const MK = (status, extra = {}) => ({ status, run_id: 'r5', iteration: 1, scope_record: 'required', history: [PASS()], ...extra });
+  const INC = (status) => ({ status, run_id: 'r5', iteration: 2, record_contract_since: 1, history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }, { n: 2, intent: 'x', verdict: 'inconclusive', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }] });
+  const STALE = ['  - C1: src/a.mjs — changed since the pass at iteration 1'];
+  const INCL = ['  - C1: latest verdict inconclusive (iteration 2)'];
+  const P5 = (state, { src = SRC, pretty = true } = {}) => {
+    const d = proj({ state: { status: 'running' }, goal: GOAL5 });
+    writeFileSync(join(d, '.loop', 'state.json'), pretty ? JSON.stringify(state, null, 2) + '\n' : JSON.stringify(state));
+    mkdirSync(join(d, 'src'), { recursive: true });
+    writeFileSync(join(d, 'src', 'a.mjs'), src);
+    return d;
+  };
+  const twin = (d) => { const t = realpathSync(mkdtempSync(join(tmpdir(), 'loop-hook-twin-'))); cleanup.push(t); cpSync(d, t, { recursive: true }); return t; };
+  const same = (a, b, da, db) => a.code === b.code && a.out.split(da).join('<d>') === b.out.split(db).join('<d>') && a.err.split(da).join('<d>') === b.err.split(db).join('<d>');
+
+  // boundary-gate
+  const BG_GATE = (line) => `${BG_MSG([line]).split(', after the re-verification')[0]}.\n`; // the gate alone is behind: no verifier has anything to do
+  const BG_MSG = (lines) => 'boundary-gate: this edit makes .loop/state.json "done", but the done check refuses it:\n' + lines.join('\n') + '\n' +
+    'Write done with `node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`, after the re-verification: a fresh loop-verifier on the named criteria, recorded --kind review-fix --criterion <ids> --verifier-agent <id>, and the review gate recorded again when one is on record (--review-gate).\n';
+  const gate = (d, tool, input, old = false) => (old ? runOld : (s, i) => runHook(s, i))('boundary-gate.mjs', { cwd: d, tool_name: tool, tool_input: { file_path: join(d, '.loop', 'state.json'), ...input } });
+  {
+    const d = P5(MK('running'), { src: 'changed\n' });
+    const before = readFileSync(join(d, '.loop', 'state.json'), 'utf8');
+    let r = gate(d, 'Write', { content: JSON.stringify(MK('done'), null, 2) });
+    check('done check: boundary-gate — a Write making a stale marked state done is blocked, whole message', r.code === 2 && r.out === '' && r.err === BG_MSG(STALE) && readFileSync(join(d, '.loop', 'state.json'), 'utf8') === before, JSON.stringify(r.err));
+    r = gate(d, 'Edit', { old_string: '"status": "running"', new_string: '"status": "done"' });
+    check('done check: boundary-gate — an Edit making it done is blocked, whole message', r.code === 2 && r.err === BG_MSG(STALE), JSON.stringify(r.err));
+    r = gate(d, 'MultiEdit', { edits: [{ old_string: '"run_id": "r5"', new_string: '"run_id": "r6"' }, { old_string: '"status": "running"', new_string: '"status": "done"' }] });
+    check('done check: boundary-gate — a MultiEdit making it done is blocked, whole message', r.code === 2 && r.err === BG_MSG(STALE), JSON.stringify(r.err));
+    r = gate(d, 'Edit', { old_string: '"run_id": "r5"', new_string: '"run_id": "r6"' });
+    check('done check: boundary-gate — an edit that does not make it done is allowed', r.code === 0 && r.err === '', r.err);
+  }
+  {
+    const d = P5(MK('running'));
+    const r = gate(d, 'Edit', { old_string: '"status": "running"', new_string: '"status": "done"' });
+    check('done check: boundary-gate — making an intact marked state done is allowed', r.code === 0 && r.out === '' && r.err === '', r.err);
+  }
+  {
+    const d = P5(MK('done'), { src: 'changed\n' });
+    const r = gate(d, 'Edit', { old_string: '"run_id": "r5"', new_string: '"run_id": "r6"' });
+    check('done check: boundary-gate — an edit keeping an already-done status is not a transition, allowed', r.code === 0 && r.err === '', r.err);
+  }
+  {
+    const d = P5(INC('running'));
+    const r = gate(d, 'Edit', { old_string: '"status": "running"', new_string: '"status": "done"' });
+    check('done check: boundary-gate — an unmarked state whose latest criterion verdict is inconclusive cannot be edited to done', r.code === 2 && r.err === BG_MSG(INCL), JSON.stringify(r.err));
+  }
+  for (const [label, state, edit] of [
+    ['unmarked running → done', { status: 'running', run_id: 'r5', history: [] }, { old_string: '"status": "running"', new_string: '"status": "done"' }],
+    ['unmarked done, other field', { status: 'done', run_id: 'r5', history: [] }, { old_string: '"run_id": "r5"', new_string: '"run_id": "r7"' }],
+    ['unmarked, unparseable result', { status: 'running', run_id: 'r5', history: [] }, { old_string: '"history": []\n}', new_string: '"history": [\n' }],
+  ]) {
+    const d = P5(state); const t = twin(d);
+    const a = gate(t, 'Edit', edit, true); const b = gate(d, 'Edit', edit);
+    check(`done check: boundary-gate — ${label}: same decision and output as the baseline hook`, same(a, b, t, d), `old ${a.code} ${a.err} | new ${b.code} ${b.err}`);
+  }
+
+  // run-gate: the "loop is done but its backlog row is not" branch
+  const RG = (state, src = SRC) => {
+    const d = P5(state, { src });
+    mkdirSync(join(d, '.loop', 'epics', 'demo'), { recursive: true });
+    writeFileSync(join(d, '.loop', 'epics', 'demo', 'backlog.md'), '# Backlog — demo\n\n| # | Sub-goal | Done when (seed) | Must not (seed) | Depends on | Tier | Status |\n|---|---|---|---|---|---|---|\n| 1 | Prove it | a | b | — | small | pending |\n');
+    writeFileSync(join(d, '.loop', 'run.json'), JSON.stringify({ epic: 'demo', hands_off: true, order: [1] }));
+    return d;
+  };
+  const OLD_ACTION = "item 1's loop is done but its backlog row is not — run the close step (commands/loop.md \"On every stop\" step 3: loop-close.mjs writes done on a full APPROVE), then memory, then the next item's design gate";
+  const NEW_ACTION = (lines) => `item 1's loop says done, but the done check refuses it (${lines.map((l) => l.slice(4)).join('; ')}) — re-verify: spawn a fresh loop-verifier on the named criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), write done with loop-record.mjs --status done and run the close step`;
+  {
+    const d = RG(MK('done', { epic: 'demo', backlog_item: 1 }), 'changed\n'); const t = twin(d);
+    const a = runOld('run-gate.mjs', { cwd: t, session_id: 's' }); const b = runHook('run-gate.mjs', { cwd: d, session_id: 's' });
+    const want = a.err.split(t).join(d).replace(OLD_ACTION, NEW_ACTION(STALE));
+    check('done check: run-gate — a stale marked done loop: blocked as before, the done line replaced by the refusal and the remedy (rest of the message as the baseline)',
+      a.code === 2 && b.code === 2 && a.err.includes(OLD_ACTION) && b.err === want && b.out === a.out, JSON.stringify(b.err));
+  }
+  for (const [label, state, src] of [
+    ['an intact marked done loop', MK('done', { epic: 'demo', backlog_item: 1 }), SRC],
+    ['an unmarked done loop', { status: 'done', run_id: 'r5', epic: 'demo', backlog_item: 1, history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }] }, 'changed\n'],
+  ]) {
+    const d = RG(state, src); const t = twin(d);
+    const a = runOld('run-gate.mjs', { cwd: t, session_id: 's' }); const b = runHook('run-gate.mjs', { cwd: d, session_id: 's' });
+    check(`done check: run-gate — ${label}: same decision and output as the baseline hook`, same(a, b, t, d) && a.err.includes(OLD_ACTION), `old ${a.code} ${a.err} | new ${b.code} ${b.err}`);
+  }
+
+  // memory-gate
+  const MG_MSG = (lines) => 'memory-gate: state.json says done, but the check refuses it:\n' + lines.join('\n') + '\n' +
+    'Re-verify: spawn a fresh loop-verifier on the named criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), then write done with loop-record.mjs --status done. This gate blocks only once.\n';
+  {
+    const d = P5(MK('done'), { src: 'changed\n' });
+    let r = runHook('memory-gate.mjs', { cwd: d });
+    check('done check: memory-gate — a stale marked done state is not terminal: blocked once with the refusal, no memory reasons', r.code === 2 && r.out === '' && r.err === MG_MSG(STALE), JSON.stringify(r.err));
+    r = runHook('memory-gate.mjs', { cwd: d, stop_hook_active: true });
+    check('done check: memory-gate — stop_hook_active (no run) lets the second stop through', r.code === 0 && r.err === '', r.err);
+  }
+  {
+    const d = P5(INC('done'));
+    const r = runHook('memory-gate.mjs', { cwd: d });
+    check('done check: memory-gate — an unmarked done state whose latest criterion verdict is inconclusive is refused the same way', r.code === 2 && r.err === MG_MSG(INCL), JSON.stringify(r.err));
+  }
+  {
+    const d = P5(MK('done'), { src: 'changed\n' });
+    writeFileSync(join(d, '.loop', 'run.json'), JSON.stringify({ epic: 'demo', order: [1] }));
+    const r1 = runHook('memory-gate.mjs', { cwd: d, stop_hook_active: true });
+    const r2 = runHook('memory-gate.mjs', { cwd: d, stop_hook_active: true });
+    check('done check: memory-gate — under an open run it blocks once per state (the .memory-gate-key once-ness), then lets through', r1.code === 2 && r1.err === MG_MSG(STALE) && r2.code === 0 && r2.err === '', `${r1.code} ${r2.code} ${r2.err}`);
+  }
+  for (const [label, state, src, fresh] of [
+    ['an intact marked done state', MK('done'), SRC, true],
+    ['an intact marked done state, memory never written', MK('done'), SRC, false],
+    ['an unmarked done state, memory never written', { status: 'done', run_id: 'r5', history: [] }, 'changed\n', false],
+  ]) {
+    const d = P5(state, { src });
+    if (fresh) { mkdirSync(join(d, '.loop', 'memory'), { recursive: true }); writeFileSync(join(d, '.loop', 'memory', 'learnings.md'), '# Learnings\n'); }
+    const t = twin(d);
+    const a = runOld('memory-gate.mjs', { cwd: t }); const b = runHook('memory-gate.mjs', { cwd: d });
+    check(`done check: memory-gate — ${label}: same decision and output as the baseline hook`, same(a, b, t, d), `old ${a.code} ${a.err} | new ${b.code} ${b.err}`);
+  }
+  const BEHIND2 = '  - *: the review fix of iteration 2 passed after the review gate was last recorded (iteration 1): have the fix reviewed and record the gate again with --review-gate, then write done';
+  for (const [label, mark, code] of [['a marked run', {}, 2], ['a run that is not marked', { scope_record: undefined }, 0]]) {
+    const fix = { n: 2, intent: 'fix', verdict: 'pass', kind: 'review-fix', criteria_passed: 1, criterion: 'C1' };
+    const state = (status) => { const s = MK(status, { iteration: 2, review_gate: { iteration: 1 }, ...mark }); return { ...s, history: [...(code ? s.history : s.history.map(({ scope, ...h }) => h)), code ? { ...fix, scope: s.history[0].scope } : fix] }; };
+    const r = gate(P5(state('running')), 'Write', { content: JSON.stringify(state('done'), null, 2) });
+    check(`done check: boundary-gate — a Write of done over a review fix newer than the review gate, ${label} → exit ${code}`,
+      r.code === code && r.err === (code ? BG_GATE(BEHIND2) : ''), `${r.code} ${JSON.stringify(r.err)}`);
+    if (!code) continue;
+    const both = gate(P5(state('running'), { src: 'changed\n' }), 'Write', { content: JSON.stringify(state('done'), null, 2) });
+    check('done check: boundary-gate — a changed file beside a gate behind keeps the way to verify again', both.code === 2 && both.err.includes(BEHIND2) && both.err.includes('C1: src/a.mjs — changed since') && both.err.endsWith(BG_MSG([]).split('done`')[1]), JSON.stringify(both.err));
+  }
+  // verdict-integrity row 7: the epic-gate repro state — an inconclusive no recorder stamped — reads as on 1.4.1.
+  {
+    const PRE7 = (status) => ({ status, run_id: 'r7', iteration: 2, history: [{ n: 1, verdict: 'inconclusive', kind: 'criterion', criterion: 'C2', criteria_passed: 0 }, { n: 2, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }] });
+    const G7 = GOAL5 + '- [ ] C2 b holds\n      Done when: `src/a.mjs` holds\n';
+    const stage7 = (state) => { const d = P5(state); writeFileSync(join(d, '.loop', 'goal.md'), G7); return d; };
+    for (const [mark, code] of [[{}, 0], [{ record_contract_since: 2 }, 0], [{ record_contract_since: 1 }, 2]]) {
+      const label = mark.record_contract_since ?? 'absent';
+      const lines = ['  - C2: latest verdict inconclusive (iteration 1)'];
+      let d = stage7({ ...PRE7('running'), ...mark });
+      let r = gate(d, 'Write', { content: JSON.stringify({ ...PRE7('done'), ...mark }, null, 2) });
+      check(`record contract: boundary-gate — a Write of done over an inconclusive at 1, record_contract_since ${label} → exit ${code}`, r.code === code && r.out === '' && r.err === (code ? BG_MSG(lines) : ''), JSON.stringify(r.err));
+      d = stage7({ ...PRE7('done'), ...mark });
+      mkdirSync(join(d, '.loop', 'memory'), { recursive: true }); writeFileSync(join(d, '.loop', 'memory', 'learnings.md'), '# Learnings\n');
+      r = runHook('memory-gate.mjs', { cwd: d });
+      check(`record contract: memory-gate — a done state over an inconclusive at 1, record_contract_since ${label} → exit ${code}`, r.code === code && r.out === '' && r.err === (code ? MG_MSG(lines) : ''), JSON.stringify(r.err));
+    }
+  }
+  rmSync(BT, { recursive: true, force: true });
+}
+
+// verdict-integrity row 7 — the Bash guard on `.loop/scope`, through the real hook: both critics' forms refused with
+// the whole message, every benign command let through in silence, whatever directory the session sits in.
+{
+  const r = realpathSync(mkdtempSync(join(tmpdir(), 'loop-guard-'))); cleanup.push(r);
+  for (const d of ['.loop/scope', '.loop/iterations', 'scripts', 't/scope', 'docs']) mkdirSync(join(r, d), { recursive: true });
+  for (const f of ['.loop/scope/a.json', '.loop/goal.md', 't/scope/f.json', '.loop/iterations/0001.md', 'scripts/loop-scope.mjs']) writeFileSync(join(r, f), '{}');
+  const MSG = "boundary-gate: this command names .loop/scope — a verifier's scope is written by the agent-track hook at its stop " +
+    'and read by scripts/loop-record.mjs (--verifier-agent <id>), never by hand: not written, and not read or listed ' +
+    'from the shell either. Record the pass with loop-record.mjs; it reports what the scope holds.\n';
+  const FOLDS = process.platform === 'darwin' || process.platform === 'win32';
+  for (const [refused, cmd, cwd, fold] of [
+    // r1-list
+    [true, "cd .loop && echo {} > scope/a.json", ""],
+    [true, "echo {} > .loop/sc\"\"ope/a.json", ""],
+    [true, "echo {} > .loop/sc\\ope/a.json", ""],
+    [true, "echo {} > '.loop'/scope/a.json", ""],
+    [true, "echo {} > ./.loop/scope/a.json", ""],
+    [true, "echo x > .loop/iterations/../scope/a.json", ""],
+    [true, "cd .loop/scope; touch a.json", ""],
+    [true, "(cd .loop && cat scope/a.json)", ""],
+    [true, "D=.loop; echo {} > $D/scope/a.json", ""],
+    [true, "ls .loop/sc*", ""],
+    [true, "pushd .loop >/dev/null && echo {} > scope/forged.json", ""],
+    [true, "{ cd .loop; echo {} > scope/forged.json; }", ""],
+    [true, "if cd .loop; then echo {} > scope/forged.json; fi", ""],
+    [true, "cd -- .loop && echo {} > scope/forged.json", ""],
+    [true, "cp .loop/goal.md .loop/sc{o,o}pe/", ""],
+    [true, "echo {} > $'.loop/sc\\x6fpe/forged.json'", ""],
+    [true, "echo {} > .loop//scope/a.json", ""],
+    [true, "echo {} > scope/a.json", ".loop"],
+    [true, "cat ../.loop/scope/a.json", "scripts"],
+    [true, "cat .LOOP/scope/a.json", "", 'fold'],
+    // r2-forms
+    [true, "echo {} > .loop/[s]cope/a.json", ""],
+    [true, "cp t/scope/f.json .loop/[s]cope/", ""],
+    [true, "cd .l*p && echo {} > scope/new.json", ""],
+    [true, "cd .loop/sc* && touch new.json", ""],
+    [true, "cd .loop; cd sc*; touch new.json", ""],
+    [true, "D=.loop; pushd $D >/dev/null && echo {} > scope/new.json", ""],
+    [true, "cp -r t/scope .loop/", ""],
+    [true, "cd t && cp -r scope ../.loop/", ""],
+    // benign
+    [false, "node scripts/loop-record.mjs --intent \"fix the scope record\"", ""],
+    [false, "cd .loop && ls iterations", ""],
+    [false, "echo scope", ""],
+    [false, "grep -n scope scripts/loop-scope.mjs", ""],
+    [false, "cat .loop/goal.md", ""],
+    [false, "ls scope", ""],
+    [false, "ls ../.loop/iterations", "scripts"],
+    [false, "cat .loop/goal.md | grep scope", ""],
+    [false, "ls .loop/*.md", ""],
+    [false, "cat > .loop/goal.md <<'EOF'\nthe .loop dir and its scope file\nEOF", ""],
+    [false, "cd ../.. && ls", ".loop/scope"],
+    [false, "cd .. && grep -n scope scripts/loop-scope.mjs", ".loop"],
+    [false, "cd <root>; grep -n \"scope\" docs/x", ".loop"],
+    [false, "git add docs && git commit -m \"scope: guard\"", ""],
+    [false, "cat .loop/archive/r/scope/a.json", ""],
+    [false, "ls t/scope", ""],
+    [false, "cp -r t/scope docs/", ""],
+    [false, "ls .loop/iterations && cat scripts/*.mjs", ""],
+    [false, "find . -name \"*.mjs\" | xargs grep -l bashPaths", ""],
+    // a word is a path where the shell stands, and nowhere else it only heard of
+    [false, "ls .loop && git commit -m scope", ""],
+    [false, "ls .loop; wc -l src/*", ""],
+    [false, "[ -d .loop ] && echo $((3 * 4))", ""],
+    [false, "ls -la .loop && cat scripts/*.mjs", ""],
+    [false, "cat .loop/goal.md && git log --oneline -- scope", ""],
+    [true, "mv t/scope .loop", ""],
+    [true, "tar -xf x.tar -C .loop scope", ""],
+    [true, "ls .loop && cd .loop && cat scope/a.json", ""],
+    [true, "node x.mjs .loop scope", ""],
+  ]) {
+    if (fold && !FOLDS) { console.log(`skip  scope guard: ${cmd} (case-sensitive file system)`); continue; }
+    const h = runHook('boundary-gate.mjs', { cwd: join(r, cwd), tool_name: 'Bash', tool_input: { command: cmd.split('<root>').join(r) } });
+    check(`scope guard: [${cwd || '.'}] ${JSON.stringify(cmd)} → exit ${refused ? 2 : 0}`, h.code === (refused ? 2 : 0) && h.out === '' && h.err === (refused ? MSG : ''), `${h.code} ${h.err}`);
+  }
+  // Still refused by the raw text alone, as before this row: a heredoc body, and a name that only starts like it.
+  for (const cmd of ["cat <<'E'\n.loop/scope/a.json\nE", 'cat .loop/scopes.md']) {
+    const h = runHook('boundary-gate.mjs', { cwd: r, tool_name: 'Bash', tool_input: { command: cmd } });
+    check(`scope guard: raw text still refuses ${JSON.stringify(cmd)}`, h.code === 2 && h.err === MSG, `${h.code} ${h.err}`);
+  }
+  // With Git Bash off, that refusal never waits for the parsed test (item 7 review: a 264-byte command outlasted the hook).
+  {
+    const off = realpathSync(mkdtempSync(join(tmpdir(), 'loop-guard-off-'))); cleanup.push(off);
+    mkdirSync(join(off, '.loop', 'scope'), { recursive: true }); writeFileSync(join(off, '.loop', 'config.json'), '{"shell":{"gitBash":false}}');
+    for (const cmd of ['ls', `a=xxxxxxxxxxxxxxxx; ${'a=$a$a; '.repeat(24)}echo ${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `\${a}${i}`).join(' ')}`, 'cd .loop && cat scope/a.json']) {
+      const h = runHook('boundary-gate.mjs', { cwd: off, tool_name: 'Bash', tool_input: { command: cmd } });
+      check(`scope guard: Git Bash off refuses ${JSON.stringify(cmd.slice(0, 40))} for that reason`, h.code === 2 && h.err.startsWith('boundary-gate: Git Bash is switched off'), `${h.code} ${h.err}`);
+    }
+    if (process.platform !== 'win32') { rmSync(join(off, '.loop', 'config.json')); spawnSync('mkfifo', [join(off, '.loop', 'config.json')]); } // the config is not read for this one
+    const h = runHook('boundary-gate.mjs', { cwd: off, tool_name: 'Bash', tool_input: { command: 'cat .loop/scope/a.json' } });
+    check('scope guard: Git Bash off, a command that spells the directory still gets the scope message', h.code === 2 && h.err === MSG, `${h.code} ${h.err}`);
+  }
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    chmodSync(join(r, '.loop', 'scope'), 0o000);
+    const h = runHook('boundary-gate.mjs', { cwd: r, tool_name: 'Bash', tool_input: { command: 'ls .loop/go*' } });
+    const again = runHook('boundary-gate.mjs', { cwd: r, tool_name: 'Bash', tool_input: { command: 'ls .loop/*' } });
+    chmodSync(join(r, '.loop', 'scope'), 0o755);
+    check('scope guard: a throw in the parsed test (unreadable .loop/scope) allows, in silence', h.code === 0 && h.err === '' && again.code === 0 && again.err === '', `${h.code} ${again.code} ${again.err}`);
+  }
+}
+
+// verdict-integrity row 8 — the same guard on PowerShell and on Monitor (its command is Bash text), through the real
+// hook: [tool, command, refused?, options]. `off` is a project with Git Bash switched off; a null command is a WebSocket watch.
+{
+  const r = realpathSync(mkdtempSync(join(tmpdir(), 'loop-guard-ps-'))); cleanup.push(r);
+  for (const d of ['.loop/scope', '.loop/iterations', 'scripts', 't/scope', 'docs']) mkdirSync(join(r, d), { recursive: true });
+  for (const f of ['.loop/scope/a.json', '.loop/goal.md', 't/scope/f.json', '.loop/iterations/0001.md', 'scripts/loop-scope.mjs']) writeFileSync(join(r, f), '{}');
+  const folds = process.platform === 'darwin' || process.platform === 'win32';
+  const CALLS = [
+    ["PowerShell", "Set-Content .loop\\scope\\a.json x", true],
+    ["PowerShell", "echo x > .loop\\scope\\a.json", true],
+    ["PowerShell", "echo x > .loop/scope/a.json", true],
+    ["PowerShell", "'{}' | Out-File -FilePath .\\.loop\\scope\\a.json", true],
+    ["PowerShell", "cd .loop; '{}' > scope\\a.json", true],
+    ["PowerShell", "Set-Location .loop; Set-Content scope\\a.json x", true],
+    ["PowerShell", "Set-Location -Path .loop; Set-Content .\\scope\\a.json x", true],
+    ["PowerShell", "Push-Location .loop; New-Item scope\\a.json", true],
+    ["PowerShell", "$d='.loop'; Set-Content \"$d\\scope\\a.json\" x", true],
+    ["PowerShell", "$d = '.loop'; Set-Content $D\\scope\\a.json x", true],
+    ["PowerShell", "$env:L='.loop'; Set-Content \"$env:L\\scope\\a.json\" x", true],
+    ["PowerShell", "Set-Content .loop\\iterations\\..\\scope\\a.json x", true],
+    ["PowerShell", "Set-Content .loop\\\\scope\\\\a.json x", true],
+    ["PowerShell", "Set-Content .loop\\sc`ope\\a.json x", true],
+    ["PowerShell", "Get-Content .loop\\sc*\\a.json", true],
+    ["PowerShell", "Copy-Item t\\scope .loop -Recurse -Force", true],
+    ["PowerShell", "Copy-Item t\\scope\\f.json -Destination .loop\\scope", true],
+    ["PowerShell", "Set-Content -Path:.loop\\scope\\a.json -Value x", true],
+    ["PowerShell", "New-Item -ItemType Directory -Path .loop -Name scope", true],
+    ["PowerShell", "Set-Content (Join-Path .loop 'scope\\a.json') x", true],
+    ["PowerShell", "Set-Content (Join-Path (Join-Path .loop scope) a.json) x", true],
+    ["PowerShell", "[IO.File]::WriteAllText(\"$PWD\\.loop\\scope\\a.json\", 'x')", true],
+    ["PowerShell", "& { Set-Location .loop; Set-Content scope\\a.json x }", true],
+    ["PowerShell", "if (Test-Path .loop) { cd .loop; Remove-Item scope -Recurse }", true],
+    ["PowerShell", "Get-ChildItem .loop\\scope", true],
+    ["PowerShell", "Set-Content \"<root>\\.loop\\scope\\a.json\" x", true],
+    ["PowerShell", "Set-Content scope\\a.json x", true, { cwd: ".loop" }],
+    ["PowerShell", "Set-Content ..\\scope\\a.json x", true, { cwd: ".loop/iterations" }],
+    ["PowerShell", "@'\n{}\n'@ | Set-Content .loop\\scope\\a.json", true],
+    ["PowerShell", "Write-Output \"$(Get-Content .loop\\scope\\a.json)\"", true],
+    ["PowerShell", "Set-Content .LOOP\\Scope\\a.json x", true, { foldOnly: true }],
+    ["PowerShell", "Get-Content .loop\\goal.md", false],
+    ["PowerShell", "Get-ChildItem .loop", false],
+    ["PowerShell", "Get-Content .loop\\state.json | ConvertFrom-Json", false],
+    ["PowerShell", "Get-ChildItem .loop\\iterations\\*.md", false],
+    ["PowerShell", "Set-Location .loop; Get-Content goal.md", false],
+    ["PowerShell", "node scripts\\loop-record.mjs --verdict pass --criterion C1 --verifier-agent a1", false],
+    ["PowerShell", "Get-Content scripts\\loop-scope.mjs", false],
+    ["PowerShell", "Get-Content t\\scope\\f.json", false],
+    ["PowerShell", "Select-String -Pattern scope -Path docs\\*.md", false],
+    ["PowerShell", "git status --short; git diff --stat", false],
+    ["PowerShell", "Write-Output \"it's fine\"; Get-Content scripts\\loop-scope.mjs", false],
+    ["PowerShell", "node --test 2>&1 | Select-Object -Last 5", false],
+    ["Monitor", "cd .loop && echo {} > scope/a.json", true],
+    ["Monitor", "tail -f .loop/scope/a.json", true],
+    ["Monitor", "tail -f .loop/goal.md", false],
+    ["Monitor", null, false],
+    ["Bash", "echo hi", true, { off: true, msg: "boundary-gate: Git Bash is switched off" }],
+    ["PowerShell", "Write-Output hi", false, { off: true }],
+    ["PowerShell", "Set-Location .loop; Set-Content scope\\a.json x", true, { off: true }],
+    ["Monitor", "tail -f .loop/goal.md", true, { off: true, msg: "boundary-gate: Git Bash is switched off" }],
+    ["Monitor", null, false, { off: true }],
+  ];
+  for (const [tool, command, refused, o = {}] of CALLS) {
+    if (o.foldOnly && !folds) { console.log(`skip  scope guard, ${tool}: ${command} (case-sensitive file system)`); continue; }
+    const h = runHook('boundary-gate.mjs', { cwd: join(r, o.cwd ?? ''), tool_name: tool, tool_input: command === null ? { ws: { url: 'wss://x' } } : { command: command.split('<root>').join(r) } }, o.off ? { LOOP_GIT_BASH: 'off' } : {});
+    check(`scope guard, ${tool}${o.off ? ', Git Bash off' : ''}: ${refused ? 'refuses' : 'leaves alone'} [${o.cwd ?? '.'}] ${JSON.stringify(command)}`,
+      refused ? h.code === 2 && h.err.startsWith(o.msg ?? 'boundary-gate: this command names .loop/scope') : h.code === 0 && h.err === '', `${h.code} ${h.err}`);
+  }
+  const shell = (cwd, tool, command) => { const h = runHook('boundary-gate.mjs', { cwd, tool_name: tool, tool_input: { command } }); return h.code; };
+  check('scope guard: the raw text of a PowerShell command is read with `\\` as `/`, that of a Bash command as it is',
+    shell(r, 'PowerShell', 'Write-Output a\\b # .loop\\scope') === 2 && shell(r, 'Bash', 'true # .loop\\scope') === 0 && shell(r, 'Monitor', 'true # .loop\\scope') === 0, '');
+  const bare8 = realpathSync(mkdtempSync(join(tmpdir(), 'loop-guard-bare-'))); cleanup.push(bare8);
+  check('scope guard: a project without .loop/ is left alone', shell(bare8, 'PowerShell', 'gc .loop\\scope\\a.json') === 0, '');
+  check('scope guard: the PowerShell and Monitor list holds 52 calls', CALLS.length === 52, String(CALLS.length));
+  const entry = JSON.parse(readFileSync(join(HOOKS, 'hooks.json'), 'utf8')).hooks.PreToolUse.find((m) => m.hooks.some((h) => h.args.some((a) => a.endsWith('/boundary-gate.mjs'))));
+  check('hooks.json: boundary-gate runs on every tool it handles',
+    entry.matcher.split('|').sort().join() === 'Agent,Bash,Edit,Monitor,MultiEdit,NotebookEdit,PowerShell,Task,Write', entry.matcher);
+}
+
+{ // ---- hidden criteria: one refused and one passed call for each tool that reads (all of them: scripts/test-hidden-criteria.mjs)
+  const r = realpathSync(mkdtempSync(join(tmpdir(), 'loop-hidden-'))); cleanup.push(r);
+  mkdirSync(join(r, '.loop/hidden-criteria'), { recursive: true });
+  writeFileSync(join(r, '.loop/state.json'), JSON.stringify({ status: 'running', run_id: 'run-h' }));
+  writeFileSync(join(r, '.loop/goal.md'), '# Goal\n');
+  writeFileSync(join(r, '.loop/hidden-criteria/criteria.md'), 'the hidden rule\n');
+  const call = (tool_name, tool_input, who = {}) => runHook('boundary-gate.mjs', { cwd: r, tool_name, tool_input, ...who });
+  const HIDDEN = '.loop/hidden-criteria/criteria.md';
+  const VERIFIER = { agent_id: 'a1', agent_type: 'loop-engineering:loop-verifier' };
+  for (const [tool, refused, passed] of [
+    ['Read', { file_path: join(r, HIDDEN) }, { file_path: join(r, '.loop/goal.md') }],
+    ['Grep', { pattern: 'rule' }, { pattern: 'rule', glob: '!**/hidden-criteria/**' }],
+    ['Glob', { pattern: '.loop/hidden-criteria/*' }, { pattern: '**/*.md' }],
+    ...['Bash', 'PowerShell', 'Monitor'].map((t) => [t, { command: `cat ${HIDDEN}` }, { command: 'cat .loop/goal.md' }]),
+  ]) {
+    const no = call(tool, refused);
+    check(`hidden criteria: ${tool} on them is refused, and the refusal quotes nothing`, no.code === 2 && no.err.includes('.loop/hidden-criteria/') && !no.err.includes('hidden rule'), no.err);
+    const yes = call(tool, passed);
+    check(`hidden criteria: ${tool} beside them passes`, yes.code === 0 && yes.err === '', yes.err);
+    check(`hidden criteria: ${tool} on them passes for a loop-verifier`, call(tool, refused, VERIFIER).code === 0, '');
+  }
+  const readers = JSON.parse(readFileSync(join(HOOKS, 'hooks.json'), 'utf8')).hooks.PreToolUse.filter((m) => /\bRead\b/.test(m.matcher));
+  check('hooks.json: a PreToolUse entry of its own runs boundary-gate on Read, Grep and Glob',
+    readers.length === 1 && readers[0].matcher === 'Read|Grep|Glob' && readers[0].hooks.some((h) => h.args.some((a) => a.endsWith('/boundary-gate.mjs'))), JSON.stringify(readers));
 }
 
 for (const d of cleanup) rmSync(d, { recursive: true, force: true });

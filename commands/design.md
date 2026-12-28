@@ -100,9 +100,17 @@ the artifacts below. Two extra rules first:
 - **Archive before overwrite:** if `.loop/state.json` exists with a terminal
   status (`done`, `stuck`, `stopped-*`), run
   `node "$CLAUDE_PLUGIN_ROOT"/scripts/loop-archive.mjs run --id <run_id>` before
-  writing the new goal — loop history must survive sub-goal transitions. A run
+  writing the new goal — loop history must survive sub-goal transitions. A
+  refused `done` run is re-verified first ("When `done` may be written" in the
+  loop-engine skill), its pass recorded, the review gate too when one is on record,
+  then `--status done`, and it is archived again;
+  when the re-verifier does not approve, record its `fail` — the run is `running`
+  again and resumes with `/loop-engineering:loop`, or the user ends it by adding
+  `--status stopped-user` to that record, which the archive files as today. A run
   stopped `stuck — redesign` prints its excluded directions first (Step 2.5):
-  the archive moves the ruling they are read from. The
+  the archive moves the ruling they are read from. A run still `running` that
+  the user abandons for this goal is ended first — status `stopped-user` — and
+  archived the same way: its `goal.md` is locked until then. The
   script owns the move so the layout cannot drift; do it by hand and a copy
   lands inside its own previous copy.
 - **Epic linkage:** if `.loop/active-epic` exists (its one line is the epic
@@ -130,7 +138,10 @@ the artifacts below. Two extra rules first:
       that would fail if the work were wrong — the exact command where possible.
       Behavior→focused test; CLI or model-visible text→transcript/snapshot;
       docs/config→the generator or format gate; published paths→build + smoke;
-      deletion→proof of absence. Routing table in the loop-verifier agent>
+      deletion→proof of absence. Routing table in the loop-verifier agent.
+      Write the path of every check, test and data file it rests on HERE, not
+      only in `Done when:` — the files this field names are locked while the
+      loop runs>
       Sites: <required when the criterion's rule is universal: its grep with
       the design-time hit list, or `none (<reason>)` — shape in the loop-engine
       skill, Sites and Sweep; the tenth man re-runs it>
@@ -149,6 +160,10 @@ the artifacts below. Two extra rules first:
   matches literal `Do not touch:` lines here and mechanically blocks edits to
   them while the loop runs. A boundary written as free prose is advice; written
   on this line it is enforcement>
+- Editable: `<path>` (<reason>)
+  <one such line per file that an `Evidence:` field names and the work
+  breakdown has to edit, or that a command of the loop rewrites (a report, a
+  coverage file, a snapshot): one exact path, reason required>
 - <other invariants: behavior not to change, dependencies not to add>
 
 ## Tier
@@ -182,6 +197,16 @@ check first. The verifier will not accept an unrelated green suite in its place,
 so discovering the gap here costs one question and discovering it later costs an
 iteration.
 
+**Check the lock before handing off.** Run `node
+"${CLAUDE_PLUGIN_ROOT}/scripts/loop-lock.mjs" list` and settle every line: each
+check the goal is judged by reads `locked`; each `editable` file is one the work
+breakdown edits; a check that reads `open` moves into its criterion's
+`Evidence:`; an `absent` path is corrected, unless the loop itself is to make that
+file; `no reason`, `no effect` and `unread` lines are rewritten until they are
+gone.
+What the lock holds, and what it does not, is in the loop-engine skill, The
+evaluator lock.
+
 **External anchors are authored HERE, not during the loop.** If a criterion
 uses a golden sample / reference output, create that file now (status is still
 `designed`), pin its hash into the criterion's `Done when:`, and add its
@@ -189,6 +214,20 @@ uses a golden sample / reference output, create that file now (status is still
 created inside the exact window where it must be immutable — the implementation
 gets a chance to shape its own judge. The verifier will check the anchor's
 mtime predates the implementation.
+
+**Hidden criteria, when the user asks for some.** A hidden criterion is a further
+condition of a visible one, follows from the ask, and is kept from this session and
+from the implementer: the tenth man checks it before the run, the verifier judges by
+it (loop-engine skill, Hidden criteria: the form, and what is held). It judges
+only while this session does not know it, so its text never passes through here:
+the user writes the file, or a fresh `Agent(subagent_type: "general-purpose")`
+does, from the absolute paths of `prompt.md` and `goal.md`, that skill's form and
+the count wanted, and returns ids and nothing of the text. Then `loop-lock.mjs
+list` prints a `hidden` line per file. What is wrong with one (fewer ids than were
+asked for, a `no effect` or `shown` line, a finding of the tenth man that names it)
+goes with its id or `<file>:<line>` to a fresh agent or the user, who changes the
+file; this session settles it without opening the directory. `--hands-off` writes
+some only when the epic or the ask says so.
 
 **`.loop/state.json`** (full schema in the `loop-engineering:loop-engine` skill)
 ```json
@@ -205,9 +244,13 @@ mtime predates the implementation.
   "updated": "<ISO date>",
   "breaker_thresholds": { "stagnation": 3, "frustration": 3, "noProgress": 5, "plateau": 4, "similarity": 0.85 },
   "breaker_reset_at_iteration": 0,
+  "scope_record": "required",
   "history": []
 }
 ```
+
+`"scope_record": "required"` makes every criterion pass of this run record the
+files its verdict rests on (the loop-engine skill, state.json schema).
 
 `confidence_at_design` is an **integer** — the min across dimensions. Under 95 it
 travels with the numbered assumptions from `## Assumptions (signed off)`, copied
@@ -265,6 +308,9 @@ ammunition). Compose the payload as Template N under the
 `loop-engineering:prompt-craft` lint, and pass paths rather than pasted files —
 the critic must read the current artifacts, not your summary of them.
 `prompt.md` is what lets it check the design against the ask itself.
+With hidden criteria, list the files under `.loop/hidden-criteria/` by path among
+the inputs: the critic is the one who finds a wrong one before the run (its attack
+11), and its report names each by its id.
 List `prompt.md` first in the payload: the critic writes its blind pre-read
 from the ask before it opens your design. Name the absolute `.loop/` path in
 the payload too; the critic opens its output with it as `Loop:`. Spawn it as a

@@ -63,7 +63,9 @@ shell/file tools for `Bash`, `Read`, `Grep`, `Glob`, `Edit`, and `Write`.
 needed question; otherwise ask in the conversation and wait for the answer.
 
 **Tenth-man records.** Without lifecycle hooks nothing captures the critic's
-verdict for you: write `"host": "codex"` into `state.json` at the design gate,
+verdict for you: write `"host": "codex"` into `state.json` at the design gate
+and leave `"scope_record"` out of the template (a hook writes the scopes it asks
+for, and with this host the scripts read a run as unmarked either way),
 then pipe the plan-critic task's final output, unedited, into
 `node <plugin>/scripts/loop-critique.mjs record`. Under `--hands-off`, a
 tenth-man-arbiter task's ruling goes the same way, unedited, into
@@ -99,6 +101,15 @@ inside an invoked workflow:
   its absence means no hook-injected entries, not a skipped recall step.
 - Before editing during a running loop, check `Do not touch:` boundaries in
   `.loop/goal.md`. This is a workflow check, not mechanical write blocking.
+- The evaluator lock (`skills/loop-engine/SKILL.md`) is a rule to follow here,
+  not a hook: no `.loop/lock.json` is written. Run `scripts/loop-lock.mjs list`
+  before the first edit and leave every `locked` file as it is. One that has to
+  change follows Unlocking a file in that skill by hand: ask, let the verifier
+  accept, change it in the next iteration, then verify again every criterion
+  that cites it. The recorder keeps the `Unlock:` line as text and checks none of
+  this; it does tick the criteria a pass names.
+- Nothing hides `.loop/hidden-criteria/` here: the implementer can read every file
+  in it, so a criterion kept there judges no more than one in `.loop/goal.md`.
 - Run `scripts/loop-breaker.mjs` before each iteration. Exit 2 stops the loop;
   exit 1 requires repairing/reporting invalid state before further iteration.
 - Record history only with `scripts/loop-record.mjs`. Retain the close and epic

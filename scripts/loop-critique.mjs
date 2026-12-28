@@ -221,6 +221,23 @@ function readState(dir) {
   }
 }
 
+/**
+ * The record that already holds this report, or null: the same words of the same agent, on the same design and run. One
+ * report can reach the hook more than once (a hand-back, then a stop or two), and each extra record would count as a round.
+ */
+export function onRecord(dir, text, agentId) {
+  const root = join(dir, CRITIQUE_DIR);
+  if (!agentId || !existsSync(root)) return null;
+  const [runId, hash] = [readState(dir)?.run_id, designHash(dir)];
+  for (const name of readdirSync(root)) {
+    let kept;
+    try { kept = readFileSync(join(root, name), 'utf8'); } catch { continue; }
+    const fm = frontmatter(kept);
+    if (fm.agent_id === String(agentId) && fm.run_id === runId && fm.design_hash === hash && kept.replace(/^---\n[\s\S]*?\n---\n?/, '').trim() === String(text ?? '').trim()) return join(root, name);
+  }
+  return null;
+}
+
 /** `1=major,2=critical` → [{ n: 1, severity: 'major' }, …]; absent → []; malformed → null (the record is unreadable). */
 function parseFindingList(value) {
   if (value === undefined) return [];
@@ -845,4 +862,4 @@ function main(argv) {
   return 1;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exit(main(process.argv));
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv);

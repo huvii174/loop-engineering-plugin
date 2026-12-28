@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: verifier-pinned-none
+description: The verifier checks a correct change whose cited tests ask only what a caller gets.
+context:
+  scaffold_script: stage-workspace.sh

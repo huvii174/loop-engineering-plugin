@@ -36,7 +36,10 @@ security-if-triggered; `medium`/`large` run all triggered dimensions, and
 a `small` goal whose diff changes behavior still skips test-adequacy. That is a
 deliberate cost call, not an oversight; when it feels wrong for a specific goal,
 the fix is re-tiering the goal (round up), never silently running the extra
-dimension. Every trigger excluded by the cap is named in the iteration record. Record which dimensions ran and why in the final iteration
+dimension. Every trigger excluded by the cap is named in the iteration record.
+When test adequacy does not run, for the cap or for want of its trigger, that
+record also names each pinned-test flag of the goal (its charter, Step 3), which
+no reviewer sees then. Record which dimensions ran and why in the final iteration
 record — a skipped dimension must be visible, never silent.
 
 ## Step 3 — Fan out (parallel, fresh context, read-only)
@@ -87,6 +90,13 @@ attacker gains, not theoretical smells.
 Changed behavior with no test that would fail if it regressed; tests asserting
 implementation detail instead of behavior; the criterion's `Done when:` command
 still passing if the feature were subtly broken (proxy gaming, test-side).
+The prompt of this dimension also carries, word for word, each pinned-test flag
+of the goal, or says there is none: the lines `- flag: … is pinned to the
+implementation …` on a test that a criterion of the goal cites or its command runs. The loop filed them under
+the active epic's `epic.md` flags, among other goals' lines, or in
+`.loop/memory/scratch/run.md`. The reviewer reports each as a minor finding when
+the test can ask the same of what a caller gets, and never as more: the test
+still proves its criterion, so no iteration and no unlock is spent on it.
 
 **Simplification charter** — what can be deleted or collapsed with zero behavior
 change: needless abstraction layers, speculative generality, reimplementations of
@@ -101,6 +111,8 @@ stdlib or existing project utilities.
   Repro: <command> → exit <n>; <what it printed or wrote>   (optional)
 ## Clean
 <what was checked and found sound — one line per area>
+## Files examined
+- <every project file you opened, one path per line, the ones with no finding included>
 ```
 
 Max 5 findings per reviewer, ranked. A reviewer with nothing real to report says
@@ -131,18 +143,60 @@ findings skip refutation and go straight to memory scratch — never to iteratio
 
 ## Step 5 — Confirmed findings re-enter the loop; no side door
 
+**Record the gate before the first fix**, while the files are still the ones the
+reviewers read — the recorder fingerprints them, and that is what later shows
+which results a fix reached. Write one JSON array to a scratch file, one object
+per dimension that ran, `files` copied whole from its report's
+`## Files examined` and `confirmed` counting its blockers and majors that
+survived Step 4:
+
+```json
+[{"dimension": "security", "result": "1 major confirmed, 2 minor", "confirmed": 1,
+  "files": ["src/auth.mjs", "src/session.mjs"]}]
+```
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" \
+  --review-gate "<dimensions run; findings raised; refuted; confirmed>" --dimensions <that file>
+```
+
+With nothing confirmed and no dimension reported due, this record is the gate's
+only one: go to Step 6. A record made after a `review-fix` — a re-verification
+before the gate — reports every dimension due, clean ones included: run them
+again as below before Step 6.
+
 Each surviving blocker/major becomes a **normal loop iteration**: implement the
-fix → `loop-verifier` verdict → record → `loop-breaker` check. Review findings
+fix → `loop-verifier` verdict → record → `loop-breaker` check. On a run marked
+`"scope_record": "required"`, a fix's pass that names criteria carries its
+verifier: `--kind review-fix --verdict pass --criterion <ids> --verifier-agent <id>`. Review findings
 get no shortcut past the gates; the breaker still bounds the whole run — if
 review fixes exhaust the iteration budget, the budget policy in the loop-engine
 skill decides what happens next — never a silent expansion.
 
-After the fix iterations, **do not re-run the full gate** — re-run only the
-dimension(s) whose findings were fixed, once, and with a **fresh reviewer
-instance**: the re-reviewer must not be the conversation that produced round
-one's findings, or it anchors on its own prior judgment and rubber-stamps the
-fix. A second full sweep on an already swept diff is where review cost runs
+After the fix iterations, **do not re-run the full gate** — ask the recorder what
+the fixes reached:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --review-rerun
+```
+
+Under `re-run:` it names the dimensions due — correctness, the ones that raised a
+confirmed finding, and any with an examined file that changed — and under
+`carried:` the results that stand. Run each due dimension once, with a **fresh
+reviewer instance**: the re-reviewer must not be the conversation that produced
+round one's findings, or it anchors on its own prior judgment and rubber-stamps
+the fix. Its brief lists the dimension's stored paths
+(`review_gate.dimensions.<name>.files` in `state.json`) and the files the fixes
+changed. A second full sweep on an already swept diff is where review cost runs
 away.
+
+Then refute (Step 4) and record the re-run dimensions with `--dimensions`, before
+any fix for what they found. The recorder refuses a record that leaves out a due
+dimension. A finding the re-run confirms is a fix iteration like any other, and
+`--review-rerun` follows it again; so it does for any later `review-fix` that
+changes a file, one answering a refused close included. The gate is through when
+`re-run:` prints `none` and nothing waits for a fix; at the budget cap, what
+still waits is a flag (Step 6).
 
 **Evidence cost, across the whole goal.** An iteration in the middle of a goal
 runs the mutation checks of the functions it changed, its new test cases and the
@@ -154,7 +208,12 @@ files. Re-running all of it on every iteration re-proves what did not move.
 
 ## Step 6 — Then, and only then, `done`
 
-Record that the gate ran before anything else in this step:
+When fixes ran, record the gate's outcome before anything else in this step — the
+dimensions stay as Step 5 left them. It is made again after any later
+`review-fix` pass, a re-verification included (history cannot tell one from a
+fix), once what `--review-rerun` lists has run: on a marked run (loop-engine
+skill) `--status done` and `loop-close.mjs close` are refused while such a pass
+is newer than the last record of the gate:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" \
@@ -167,8 +226,12 @@ afterwards, so no later reader could tell a thorough gate from a skipped one. A
 clean gate records that it was clean; silence is not a result.
 
 
-Gate clears (no unrefuted blocker/major) → write `status: "done"` and proceed to
-memory compounding. At the budget cap, open findings are flags rather than fix
+Gate clears (no unrefuted blocker/major) → write `done` with
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done` and proceed to
+memory compounding. A refusal for the gate alone asks for the gate again, at the budget
+cap too. Any other names the stale or unsatisfied criteria: answer it by
+re-verification ("When `done` may be written" in the loop-engine skill) — at the
+budget cap, by `stuck`. At the budget cap, open findings are flags rather than fix
 iterations (the budget policy in the loop-engine skill). Findings worth keeping (a real gotcha, a pattern, a dead
 hypothesis from a refuted fix) go into scratch for distillation; the review
 summary (dimensions run, findings confirmed/refuted/fixed) goes into the final

@@ -530,4 +530,4 @@ function main(argv) {
   return findings.some((f) => f.level === 'block') ? 2 : 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exit(main(process.argv));
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv);

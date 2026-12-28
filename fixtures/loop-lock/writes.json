@@ -1,0 +1,1484 @@
+[
+ {
+  "tool": "Bash",
+  "cmd": "echo x > .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x >> .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x >| .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node t.mjs &> test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node t.mjs 2> test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": ">test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat > .loop/goal.md <<'EOF'\n# Goal\nEOF",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat <<EOF >> .loop/goal.md\nmore\nEOF",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "printf 'x' > \"<root>/.loop/goal.md\"",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "F=.loop/goal.md; echo x > $F",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "D=.loop; echo x > \"${D}/goal.md\"",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cd .loop && echo x > goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "(cd test && echo x > a.test.mjs)",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x > ../.loop/goal.md",
+  "cwd": "src",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x > .loop/iterations/../goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x | tee .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x | tee -a test/a.test.mjs >/dev/null",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x > .LOOP/goal.md",
+  "cwd": "",
+  "want": "FOLD"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x > link.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "true && { echo x > .loop/goal.md; }",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "if true; then echo x > .loop/goal.md; fi",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "x=$(echo y > .loop/goal.md)",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo {} > .loop/lock.json",
+  "cwd": "",
+  "want": ".loop/lock.json"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed -i '' 's/a/b/' .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed -i.bak -e 's/a/b/' test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed --in-place 's/a/b/' test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed -Ei 's/a/b/' test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "perl -pi -e 's/a/b/' .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "perl -i -pe 's/a/b/' test/*.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "for f in test/a.test.mjs src/a.mjs; do sed -i '' 's/a/b/' \"$f\"; done",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cd .loop; sed -i '' 's/- \\[ \\] C1/- [x] C1/' goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed -i '' 's/a/b/' test/{a,b}.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cp /tmp/new.mjs test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cp /tmp/a.test.mjs test/",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cp -t test /tmp/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "mv test/a.test.mjs test/old.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "mv /tmp/g.md .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "mv test old",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "rm test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "rm -rf test",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "rm -f test/*.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "truncate -s 0 .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "ln -sf /tmp/x test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "dd if=/dev/null of=.loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "rsync -a /tmp/a.test.mjs test/",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "install -m 644 /tmp/x test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git checkout -- test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git checkout HEAD~1 -- test",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git checkout .",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git restore test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git rm test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git mv test/a.test.mjs test/z.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git -C test checkout -- a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git apply fix.patch",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git apply <<'E'\n--- a/test/a.test.mjs\n+++ b/test/a.test.mjs\n@@ -1 +1 @@\n-x\n+y\nE",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "patch -p1 < fix.patch",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "patch test/a.test.mjs fix.patch",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\np='.loop/goal.md'\nt=open(p).read()\nopen(p,'w').write(t.replace('a','b'))\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 -c \"open('test/a.test.mjs','a').write('x')\"",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nfrom pathlib import Path\nPath('.loop/goal.md').write_text('x')\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nfrom pathlib import Path\np = Path('.loop') / 'goal.md'\np.write_text('x')\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\ndef rep(p,a,b):\n    s=open(p).read(); open(p,'w').write(s.replace(a,b))\nrep('.loop/goal.md','a','b')\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nfor p,a in [\n  ('src/a.mjs','x'),\n  ('test/a.test.mjs','y')]:\n    open(p,'w').write(a)\nE",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nimport os\nos.remove('test/a.test.mjs')\nE",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nimport shutil\nshutil.copy('/tmp/x','.loop/goal.md')\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nwith open('.loop/goal.md', mode='w') as f:\n    f.write('x')\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cd .loop && python3 - <<'E'\nopen('goal.md','w').write('x')\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - .loop/goal.md <<'E'\nimport sys\nopen(sys.argv[1],'w').write('x')\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node -e 'require(\"fs\").writeFileSync(\".loop/goal.md\",\"x\")'",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node -e \"const fs=require('fs');const p='test/a.test.mjs';fs.appendFileSync(p,'x')\"",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node --input-type=module -e 'import {writeFileSync} from \"node:fs\"; import {join} from \"node:path\"; const d=\".loop\"; writeFileSync(join(d,\"goal.md\"),\"x\")'",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node - <<'E'\nconst fs = require('fs');\nconst edit = (f, a, b) => fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(a, b));\nedit('.loop/goal.md', 'a', 'b');\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node -e 'const [f]=process.argv.slice(1);require(\"fs\").writeFileSync(f,\"\")' .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node -e 'for (const f of [\"src/a.mjs\",\"test/a.test.mjs\"]) require(\"fs\").rmSync(f)'",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "perl -e 'open(F, \">\", \".loop/goal.md\"); print F 1'",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "ruby -e 'File.write(\".loop/goal.md\", \"x\")'",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "bash -c 'echo x > .loop/goal.md'",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "bash <<'E'\ncd .loop\necho x > goal.md\nE",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat > /tmp/r.mjs <<'E'\nimport fs from 'node:fs';\nconst p='.loop/goal.md'; let g=fs.readFileSync(p,'utf8');\nfs.writeFileSync(p,g);\nE\nnode /tmp/r.mjs && grep -c x .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat > /tmp/r.py <<'E'\nopen('test/a.test.mjs','w').write('x')\nE\npython3 /tmp/r.py",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat <<'E' > /tmp/r.sh\ncd .loop\necho x > goal.md\nE\nbash /tmp/r.sh",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "env -i sed -i '' 's/a/b/' .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "nice sed -i '' 's/a/b/' test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "eval \"echo x > .loop/goal.md\"",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nfrom pathlib import Path\nPath('test','a.test.mjs').write_text('x')\nE",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nfrom pathlib import Path\n(Path('test')/'a.test.mjs').write_text('x')\nE",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Bash",
+  "cmd": "eval \"cat .loop/goal.md\"",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat > /tmp/r.py <<'E'\nopen('.loop/goal.md','w')\nE\ncat /tmp/r.py",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat > /tmp/r.mjs <<'E'\nconst t=require('fs').readFileSync('.loop/goal.md','utf8');console.log(t)\nE\nnode /tmp/r.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat .loop/goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed -n '1,20p' .loop/goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "grep -n 'C1' .loop/goal.md test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node --test test/a.test.mjs 2>&1 | tail -5",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node test/a.test.mjs > /tmp/out.txt 2>&1",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "shasum -a 256 .loop/goal.md test/a.test.mjs > sums.txt",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cp .loop/goal.md /tmp/goal-copy.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cp test/a.test.mjs test/c.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x > test/new.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat > test/new.test.mjs <<'E'\nopen('.loop/goal.md','w')\nE",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cat > notes.md <<'E'\necho x > .loop/goal.md\nE",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x > .loop/archive/x/goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "cd .loop/archive/x && sed -i '' 's/a/b/' goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git add .loop/goal.md test/a.test.mjs && git commit -m 'rewrite > .loop/goal.md'",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git diff -- test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git checkout -b feature",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git log -- .loop/goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git apply ok.patch",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git apply --check fix.patch",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git rm --cached test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "git restore --staged test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed -i '' 's/a/b/' src/a.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "sed 's/a/b/' .loop/goal.md > /tmp/g.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "rm -rf dist src/tmp",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "mv src/a.mjs src/b.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "rm test/b.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nt=open('.loop/goal.md').read()\nopen('/tmp/o.txt','w').write(t)\nE",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 -c \"import json;print(open('.loop/goal.md').read()[:10])\"",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nfor p in ['.loop/goal.md','test/a.test.mjs']:\n    print(open(p, 'rb').read(10))\nE",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "python3 - <<'E'\nt=open('src/a.mjs').read()\nopen('src/a.mjs','w').write(t+\"// see '.loop/goal.md'\")\nE",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node -e 'const {writeFileSync,mkdtempSync}=require(\"fs\");const d=mkdtempSync(\"/tmp/x-\");writeFileSync(d+\"/.loop/goal.md\",\"x\")'",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node -e 'const g=require(\"fs\").readFileSync(\".loop/goal.md\",\"utf8\");console.log(g.length)'",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node scripts/loop-record.mjs --verdict pass --criterion C1 --intent 'write > .loop/goal.md'",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node scripts/loop-close.mjs plan --item 1 > .loop/plan.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "node -e 'console.log(1 > 0)' test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "[ 2 -gt 1 ] && echo '> .loop/goal.md'",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "tail -f .loop/goal.md | grep x",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "D=$(mktemp -d); mkdir -p $D/.loop; echo x > $D/.loop/goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "echo x > .loop/iterations/0001.md; cat .loop/goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Bash",
+  "cmd": "test -f test/a.test.mjs || echo none",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Set-Content .loop\\goal.md x",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "'x' | Set-Content -Path .loop\\goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Add-Content -Path:.loop\\goal.md -Value x",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "ac test\\a.test.mjs x",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "'x' | Out-File -FilePath .\\.loop\\goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "echo x > .loop\\goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "echo x >> test\\a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Clear-Content .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "'x' | Tee-Object -FilePath .loop\\goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Set-Location .loop; Set-Content goal.md x",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "cd test; Remove-Item a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Remove-Item test -Recurse -Force",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "del test\\a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Move-Item test\\a.test.mjs old.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Copy-Item C:\\t\\g.md .loop\\goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Copy-Item C:/t/a.test.mjs -Destination test",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Rename-Item test\\a.test.mjs z.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "New-Item .loop\\goal.md -Force",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "$p='.loop\\goal.md'; Set-Content $p x",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Set-Content (Join-Path .loop 'goal.md') x",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "[IO.File]::WriteAllText(\"$PWD\\.loop\\goal.md\", 'x')",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "(Get-Content .loop\\goal.md) -replace 'a','b' | Set-Content .loop\\goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "git checkout -- test/a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "node -e 'require(\"fs\").writeFileSync(\".loop/goal.md\",\"x\")'",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "@'\nx\n'@ | Set-Content .loop\\goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Set-Content ..\\.loop\\goal.md x",
+  "cwd": "src",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Set-Content .loop\\lock.json x",
+  "cwd": "",
+  "want": ".loop/lock.json"
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Get-Content .loop\\goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Get-Content .loop\\goal.md > C:\\t\\o.txt",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Copy-Item .loop\\goal.md C:\\t\\g.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Set-Content test\\new.test.mjs x",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "node test\\a.test.mjs 2>&1 | Select-Object -Last 5",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Select-String C1 .loop\\goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "git diff -- test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Remove-Item dist -Recurse",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Set-Content src\\a.mjs x; Get-Content .loop\\goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "PowerShell",
+  "cmd": "Write-Output 'Set-Content .loop\\goal.md x'",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Monitor",
+  "cmd": "echo x > .loop/goal.md",
+  "cwd": "",
+  "want": ".loop/goal.md"
+ },
+ {
+  "tool": "Monitor",
+  "cmd": "cd test && tail -f log | tee a.test.mjs",
+  "cwd": "",
+  "want": "test/a.test.mjs"
+ },
+ {
+  "tool": "Monitor",
+  "cmd": "tail -f .loop/goal.md",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Monitor",
+  "cmd": "node --test --watch test/a.test.mjs",
+  "cwd": "",
+  "want": null
+ },
+ {
+  "tool": "Monitor",
+  "cmd": null,
+  "cwd": "",
+  "want": null
+ },
+ {"tool": "Bash", "cmd": "rm $(pwd)/.loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "nice -n 5 rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "setsid rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "timeout -k 5 9 rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "/usr/bin/sudo rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "sudo -u me rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rm ${F:-.loop/goal.md}", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "readonly F=.loop/goal.md; rm $F", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "a=(.loop/goal.md); rm \"${a[@]}\"", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cat <<E\n$(rm .loop/goal.md)\nE", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "grep -n x src/a.mjs; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cat < $(rm .loop/goal.md)", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd \"$(git rev-parse --show-toplevel)\" && rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp/none-there || rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp/none-there && ls; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if true; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "false && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(cd /tmp && ls); rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; cd -; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "ls | cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { cd /tmp; }; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d); cp test/a.test.mjs $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "ln -s \"$PWD\" /tmp/none-there && cd /tmp/none-there && rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for d in /tmp; do cd $d; done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /none-a || cd /none-b && rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp -R . /tmp/none-there; cd /tmp/none-there; cd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd src && cd .. && rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d) && cp -R . \"$T/p\" && cd \"$T/p\" && sed -i '' s/a/b/ test/a.test.mjs", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd \"$(mktemp -d)\" && echo x > test/a.test.mjs", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d)\ncp -R . $T/p\ncd $T/p\nsed -i s/a/b/ test/a.test.mjs", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cp -R . /tmp/none-there && cd /tmp/none-there && perl -pi -e s/a/b/ test/a.test.mjs && node --test | tail -3", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cp -R . /tmp/none-there; cd /tmp/none-there; echo y >> test/a.test.mjs", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "rsync -a ./ /tmp/none-there/ && cd /tmp/none-there && rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "git worktree add /tmp/none-there && cd /tmp/none-there && echo x > test/a.test.mjs", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "nice -n 5 cat .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "timeout -k 5 9 node --test test/a.test.mjs", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "rg -n \"rm .loop/goal.md\" src", "cwd": "", "want": null},
+ {"tool": "PowerShell", "cmd": "$null = Set-Content .loop/goal.md x", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "$x = Copy-Item a .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "$null = New-Item -Force .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "foreach ($f in '.loop/goal.md') { Remove-Item $f }", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "$p = '.loop/goal.md'; $null = Set-Content $p x", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "$p = Join-Path .loop goal.md; $null = Remove-Item $p", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "$t = Get-Content .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "PowerShell", "cmd": "$n = (Get-Content .loop/goal.md).Count", "cwd": "", "want": null},
+ {"tool": "PowerShell", "cmd": "$p = '.loop/goal.md'; Get-Content $p", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there/.loop && cd /tmp/none-there && echo a > b\ncat > .loop/goal.md <<E\nx\nE", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d) && mkdir -p $T/.loop && cd $T\necho x > .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cp -R . /tmp/none-there && cd /tmp/none-there\nrm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "test -d /tmp && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "ls none || cp a b && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir x && false && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd src && ls & rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp && (ls; ls) & rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(cd /tmp; ls) && ls & rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp && ls & wait; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(cd /tmp && ls & rm .loop/goal.md)", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp && ls; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "ls & cd /tmp && rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && ls && rm .loop/goal.md &", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; ls && ls & ls; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && ls |& tail -1; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "git clone ./none-there /tmp && cd /tmp\necho y > test/a.test.mjs", "cwd": "", "want": "test/a.test.mjs"},
+ {"tool": "Bash", "cmd": "git worktree add /tmp && cd /tmp\necho y > test/a.test.mjs", "cwd": "", "want": "test/a.test.mjs"},
+ {"tool": "Bash", "cmd": "tar xf missing.tar -C /tmp && cd /tmp\necho y > test/a.test.mjs", "cwd": "", "want": "test/a.test.mjs"},
+ {"tool": "Bash", "cmd": "unzip -q missing.zip -d /tmp && cd /tmp\necho y > test/a.test.mjs", "cwd": "", "want": "test/a.test.mjs"},
+ {"tool": "Bash", "cmd": "git stash && cd /tmp; echo y > test/a.test.mjs", "cwd": "", "want": "test/a.test.mjs"},
+ {"tool": "Bash", "cmd": "npm ci && cd /tmp; echo y > test/a.test.mjs", "cwd": "", "want": "test/a.test.mjs"},
+ {"tool": "Bash", "cmd": "ls /tmp/none-there && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cat /tmp/none-there && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "touch /tmp/none-there/a && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "echo a > /tmp/none-there/a && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir /tmp && cd /tmp\nrm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp none.mjs /tmp && cd /tmp\nrm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rm none.mjs && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp/none-there && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/x && git clone ./none /tmp/x && cd /tmp/x\nrm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p src && cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rm -rf /tmp/none-there && mkdir -p /tmp/none-there && cp -R . /tmp/none-there && cd /tmp/none-there\nrm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mkdir /tmp/none-there && cd /tmp/none-there\nrm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cp -R src/* /tmp && cd /tmp\nrm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "rsync -a --exclude .git ./ /tmp/none-there/ && cd /tmp/none-there\nrm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "git clone ./none /tmp/none-there && cd /tmp/none-there && rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "tar xf missing.tar -C /tmp && cd /tmp && rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there > /dev/null && cd /tmp/none-there\nrm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd ..; cd \"$OLDPWD\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd - && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp/none-there && ls; echo x > \"$PWD/.loop/goal.md\"", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(cd /tmp/none-there) && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "{ false; } && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "X=$(false) && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp && case x in x) ls;; esac & rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp && { ls; ls; } & rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "{ cd /tmp/none-there && (ls); }; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp/none-there && (ls); rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there & cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "ls $(case x in x) ls;; esac; cd /tmp); cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp && (ls); rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "case x in x) ls;; esac; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "X=$(mktemp -d) && cd $X; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; cd src; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there > none/log && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(case x in x) cd /tmp;; esac); rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd none; cd \"$OLDPWD\" && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp && cd /tmp/none-there; cd \"$OLDPWD\" && rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(cd /tmp; ls); cd \"$OLDPWD\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "while false; do mkdir -p /tmp/none-there; done; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if false; then (mkdir -p /tmp/none-there); fi; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "git clone ./none x && mkdir -p /tmp/none-there; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "ls; mkdir -p /tmp/none-there; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "git status && mkdir -p /tmp/none-there && cd /tmp/none-there && rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "ls || mkdir -p /tmp/none-there; mkdir -p /tmp/none-there; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "(mkdir -p /tmp/none-there); cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && { cd <root> && cd none && ls; }; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(cd /tmp; cd /usr; ls); cd \"$OLDPWD\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp -R nomatch/* /tmp/none-there && cd /tmp/none-there\nrm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp -R test /tmp/none-there/deep/w && cd /tmp/none-there/deep/w\nrm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp test/a.test.mjs /tmp/none-there/deep/w && cd /tmp/none-there/deep/w; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rsync -a none/ /tmp/none-there/ && cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "ditto none /tmp/none-there && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d /none/XXXX); cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp test /tmp/none-there && cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp test/a.test.mjs test/a.test.mjs /tmp/none-there && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp -R test test/w && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd test/a.test.mjs; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p test/a.test.mjs/b && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir /tmp/none-there/m && cd /tmp/none-there/m; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p /none7 && cd /none7; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there && rm -rf /tmp/none-there; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there; rm -rf /tmp/none-*; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir /tmp/none-there && rmdir /tmp/none-there; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rm -f /usr && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd test; for d in /tmp ..; do (cd $d && rm .loop/goal.md); done", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d); cd \"$T/p\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd test && ls; cd \"$(git rev-parse --show-toplevel)\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "R=$(git rev-parse --show-toplevel); cd test; cd $R; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd test; cd ~-; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rm -rf /tmp/none-there && mkdir /tmp/none-there && cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there && cp -R test/* /tmp/none-there && cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there/a/b && cd /tmp/none-there/a; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d \"${TMPDIR:-/tmp}/ab.XXXX\"); cd $T; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cp test/a.test.mjs /tmp/none-there && cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd; ls; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there; cp -R test /tmp/none-there/t && cd /tmp/none-there/t; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd \"$(git rev-parse --show-toplevel)\" && rm .loop/goal.md", "cwd": "test", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd `git rev-parse --show-toplevel`; rm .loop/goal.md", "cwd": "test", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp -R test/* /tmp/none-there; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp test/a.test.mjs /tmp/none-there; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(T=/tmp); cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp & cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "ls | T=/tmp; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "false && T=/tmp; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if false; then ls; T=/tmp; fi; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "X=$(T=/tmp; ls); cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd test; if true; then T=$(git rev-parse --show-toplevel); fi; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(F=.loop/goal.md; rm $F)", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(ls); T=/tmp; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "PowerShell", "cmd": "cd $(mktemp -d); rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir -p /tmp/none-there & cd /tmp/none-there && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /bin/ls; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cp -R test/nomatch* /tmp/none-there && cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd \"${WHERE:-/tmp}\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd ${WHERE:=/tmp}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd \"${WHERE-/tmp}\" && ls; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "D=\"${PATH:-/tmp}\"; cd \"$D\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp); cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -q) && cd \"$T\"\nrm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd \"${TMPDIR:-/tmp}\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d -q); cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -qd); cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=.loop; else D=/tmp; fi; cp src/b.mjs $D/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=.loop; else D=/tmp; fi; git mv src/b.mjs $D/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=/tmp; else D=.loop; fi; cp test/a.test.mjs $D/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=.loop; else D=/tmp; fi; mv test/none.md \"$D/goal.md\"", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=.loop; else D=/tmp; fi; cp -t $D x/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=.loop; else D=/tmp; fi; cp --target-directory=$D x/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=.loop; else D=/tmp; fi; git -C $D checkout -- goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [ -d src ]; then D=.loop; else D=/tmp; fi; cp $D/{x,goal.md}", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "$D = \"/tmp\"; if ($x) { $D = \".loop\" }; Copy-Item src/a.mjs $D/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "cd nowhere\nforeach ($i in 1..2) { Copy-Item src/a.mjs $PWD/.loop/goal.md }", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "Set-Location src; [IO.File]::WriteAllText(\".loop/goal.md\", \"x\")", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "PowerShell", "cmd": "cd src; cd $PWD\n[System.IO.File]::Delete('.loop/goal.md')", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "D=.loop; cp $D/goal.md /tmp", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "D=.loop; cp $D/goal.md{,.bak}", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cp .loop/goal.md{,.bak}", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "D=.loop; git -C src checkout -- $D/goal.md", "cwd": "", "want": null},
+ {"tool": "PowerShell", "cmd": "cd \"${TMPDIR:-/tmp}\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; T+=/none; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; read -r T < src/b.mjs; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; printf -v T .; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; printf -vT .; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; let T=1; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; unset T; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; ((T=1)); cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; : $((T=1)); cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; cd \"${T##*/}\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; cd \"${T:1}\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; cd \"${T/w/none}\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; cd \"${T#/tmp}\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; cd \"${T:+.}\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "HOME=$PWD; cd; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "HOME=$PWD; cd ~; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d); rm -rf $TMPDIR/*; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "find /tmp -delete; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "xargs rm -rf <<< /tmp; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "echo /tmp | xargs rm -rf; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "chmod 000 /tmp; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; f() { T=.; }; f; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { cd <root>; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd() { :; }; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "function cd { :; }; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "shopt -s expand_aliases\nalias cd=true\ncd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; eval \"cd <root>\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "echo \"cd <root>\" > e.sh; cd /tmp; . <root>/e.sh; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "echo \"T=.\" > e.sh; T=/tmp; source ./e.sh; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp ls; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp > none/log; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp 2> none/log; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp < none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd -x /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp > $NOPE; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "env cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "nice cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "command cd none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "D=/tmp; T=$D/none; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "D=/tmp; D+=x; T=$D; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=\"/tmp x\"; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "declare -n r=T; T=/tmp; r=.; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; for T in .; do :; done; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; mapfile -t T < src/b.mjs; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; getopts a: T -a x; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=(. x); cd ${T[0]}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "CDPATH=<root>; cd src; cd /tmp; cd ../p; cd src/..; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "set -- .; cd $1; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; set -- .; cd ${1:-$T}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "trap \"cd <root>\" DEBUG; cd /tmp; ls; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; readonly T; cd ${T%%/*}/none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; { unset T; }; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; [ -d src ] && unset T; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; rm -rf \"$(echo /tmp)\"; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "X=/tmp; rm -rf ${X%/}; cd $X; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mv /tmp /tmp2; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=.; T2=/tmp; cd ${T}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rmdir /tmp; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; while read T; do :; done < src/b.mjs; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; T=${T##*/}; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp/../p; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "exec 3< none; cd none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp || true; cd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(cd /tmp); rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp | cat; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "false || cd none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; IFS= read -r T <<< .; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd \"/tmp \"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp\\ x; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd '$T'; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; select T in .; do break; done < src/b.mjs; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d); cp -R . \"$T/p\"; cd \"$T/p\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d) && cp -R . $T/p && cd $T/p; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "tmp=$(mktemp -d); mkdir -p $tmp/x; cd $tmp/x; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "work=/tmp/none-there; mkdir -p $work; cp -R src $work; cd $work; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd \"/tmp\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=/tmp; cd $T; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=/tmp; cd \"${T}\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=/tmp; cd $T/; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "export T=/tmp; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd ~; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp 2>/dev/null; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; node -e \"function f() {}; f()\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cat > /tmp/x.mjs <<E\nfunction foo() { return 1 }\nE\ncd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd -P /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "rm -rf /tmp/x; mkdir /tmp/x; cd /tmp/x; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "D=/tmp; T=$D/x; mkdir -p $T; cd $T; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "rm -rf \"$HOME/x\"; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "set -euo pipefail\nT=$(mktemp -d)\ncp -R . \"$T\"\ncd \"$T\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "rm -rf $NOT_SET_HERE; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { T=.; }; T=/tmp; f; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "run() { \"$@\"; }; cd /tmp; run cd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "mkdir() { :; }; mkdir -p /tmp/n && cd /tmp/n; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { rm -rf /tmp; }; mkdir -p /tmp; f; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { git -C /tmp/.. clean -fdxq; rm -r /tmp; }; f; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() (cd <root>); cd /tmp; f; cd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "function f { cd <root>; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "function f() { T=.; }; T=/tmp; f; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { if true; then cd <root>; fi; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f()\n{\n  cd <root>\n}\ncd /tmp\nf; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { local T=.; g; }; g() { T=.; }; T=/tmp; g; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd() { echo; }; cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { eval \"$1\"; }; cd /tmp; f \"cd <root>\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { echo \"}\"; cd <root>; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { echo }; cd <root>; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { { echo; }; cd <root>; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { read -r T <<< .; }; T=/tmp; f; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { for T in .; do :; done; }; T=/tmp; f; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { g; }; g() { popd; }; pushd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "unset() { :; }; T=.; unset T; cd ${T:-/tmp}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "rec(){ printf x > /tmp/$1.md; }\ncd /tmp; rec 1; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "rec(){ cat > /tmp/$1.md <<E\n$2\nE\n}\ncd /tmp; rec 1 2; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "P=/tmp; r() { echo \"$ $1\"; sh $P/$1; echo \"exit $?\"; }; cd $P; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "mk() { mkdir -p x/$1; echo a > x/$1/f; }; cd /tmp && mk a; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "function j { node -e 1; }; cd /tmp; j; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; f() { local n=$1; echo $n; }; f 1; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "f() { rm -rf /tmp/none-there; }; mkdir -p /tmp/none-there; f; cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; A=T; printf -v $A .; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; A=T; read $A <<< .; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; A=T; declare $A=.; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; A=T; export $A=.; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; A=T; export \"$A=.\"; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; exec {T}>/dev/null; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; export $(echo T=.); cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; read -r \"${A:=T}\" <<< .; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "E=eval; cd /tmp; $E \"cd <root>\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; X=1 eval \"cd <root>\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; > /dev/null eval \"cd <root>\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; command eval \"cd <root>\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; if eval \"cd <root>\"; then :; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; trap \"cd <root>\" DEBUG; :; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; trap \"cd <root>\" EXIT DEBUG; :; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { trap \"cd <root>\" EXIT; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp; popd; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp; pushd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp; pushd; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp; pushd +1; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp && popd && ls; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp > /dev/null; popd > /dev/null; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp; cd ~+1; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "echo \"cd <root>\" > .env; cd /tmp; . <root>/.env; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "echo \"T=.\" > .env; T=/tmp; . ./.env; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; f() { > /dev/null cd <root>; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; pushd <root>; popd; popd; cd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; for T in none; do :; done; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; read T < src/b.mjs; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd -n /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; printf -v\"T\" .; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "coproc T { :; }; cd ${T}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(pushd /tmp); rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp | cat; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "pushd /tmp & wait; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; let \"T = 1\"; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; let T++; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; ((T++)); cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; (( T = 1, U = 2 )); cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd /tmp; X=$(case x in x) echo a;; esac); cd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "X=$(case x in y) cd /tmp;; esac); cd none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "A=$(mktemp -d); B=$(mktemp -d); mkdir $A/x; cd $B/x; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d ./m.XXXX); cd $M; cd ..; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d none/m.XXXX); cd \"$M\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d /tmp/m.XXXX); rm -rf /tmp/*; cd $M; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d /tmp/m.XXXX); rm -rf $M; cd $M; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d /tmp/m.XXXX); cd $M/none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d /tmp/m.XX); cd $M/../none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp /tmp/m.XXXX); cd $M; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "A=$(mktemp -d /tmp/m.XXXX); B=$(mktemp -d /tmp/m.XXXX); mkdir $A/x; cd $B/x; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d src/m.XXXX); cd $M/../..; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { (echo); cd <root>; }; cd /tmp; f; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { ( cd /tmp ); $1 <root>; }; cd /tmp; f cd; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "f() { ${1/x/y} <root>; }; cd /tmp; f cd; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d /tmp/mut.XXXXXX) && cd $M; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "S=/tmp; M=$(mktemp -d \"$S/mut.XXXXXX\"); cp -R src \"$M/s\"; cd \"$M/s\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d /tmp/mut.XXXXXX) && cp -R src/. $M/ && cd $M && ls; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "t() { d=$1; ( cd $d; ls ); }; cd /tmp; t .; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "P=/usr/bin; g() { $P/env ls; }; cd /tmp; g; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; tool --case x $(echo a); rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=/tmp; sed \"s#a((b(T))c#d#\" x; cd $T; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; f() { tool eval --case $1; }; for i in $(ls); do echo $i; done; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && grep -rn eval src | head; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; corepack enable; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && grep -n source x; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && echo trap; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d); cp -R . \"$T\"; cd \"$T\"; corepack enable; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d); trap 'rm -rf \"$T\"' EXIT; cp -R . $T/p; cd $T/p; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "pushd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "pushd /tmp > /dev/null; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && source .venv/bin/activate; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; set -a; . ./.env; set +a; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp; npm run eval; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=/tmp; cd $T; echo T; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "S=/tmp; cd \"$S\"; ls S; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "cd /tmp && export A=1 B=2; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=/tmp; export $(echo A=1); cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "echo alias; cd /; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "f() {\n  T=$1\n}\nT=/tmp\nf none\ncd $T\nrm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d /tmp/none-there/m.XXXX) && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "M=$(mktemp -d /tmp/m.XXXX); cp -R $M /tmp/none-there && cd /tmp/none-there; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "export A=\"x$(echo 1)\"; T=/tmp; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "T=/tmp; export A=$(echo 1) $(echo T=.); cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d /tmp/none/m.XXXX) && cd src/.. && cd /tmp; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(ls) | T=$(mktemp -d /tmp/none/m.XXXX) && cd .. || :; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=$(mktemp -d /tmp/none/m.XXXX); cd ${T:-.}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; export \"$(echo T=.)\"; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; declare `echo T=.`; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; export T=$(echo .); cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "function log { echo \"$@\"; }; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "function log {\n echo\n}\nif [ -n \"\" ]; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "st=done; case $st in running) echo wait;; done) echo ok;; esac; if [ \"$st\" != done ]; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "case a in running|done) echo r;; esac; if [ -d /nonexistent ]; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for s in running done; do case $s in running) echo r;; done) echo d;; esac; done; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "case x in y) :;; fi) :;; esac; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "case x in y) :;; \"}\") :;; esac; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "case x in y) :;; if) :;; esac; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "case y in (esac) cd /tmp;; esac; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "repeat 0 { cd /tmp; }; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "A=(done fi); if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for d in none; do cd $d; done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for d in /tmp none; do cd $d; done; cd ..; cd p; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for d in none /tmp; do :; done; cd $d; cd <root>; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=.; for T in; do :; done; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for d in /tmp; do d=.; done; cd $d; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for d in /tmp; do read d < src/b.mjs; done; cd $d; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for d in none; do (cd $d; true); done; cd none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "case a in a) if true; then :; fi;; done) :;; esac; while false; do cd /tmp; done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "echo }; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "{ if false; then cd /tmp; fi; }; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if false; then { cd /tmp; }; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "while false; do case a in a) cd /tmp;; esac; done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "foreach i (a) cd none\nend; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if [[ a =~ (a|fi) ]]; then :; fi; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "(if false; then cd /tmp; fi; rm -f test/a.mjs); rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "time { :; }; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "select s in a; do cd /tmp; done < /dev/null; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for T in none /tmp; do (cd $T; rm -f test/a.mjs); done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for T in none /tmp; do (cd $T && rm -f test/a.mjs); done; cd none; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for T in none none2; do (cd $T && ls || rm -f test/a.mjs); done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for T in /tmp <root>; do (cd $T && rm -f test/a.mjs .loop/goal.md); done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; [ -d src ] && T=none; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; [ -d src ] && T=<root>; cd $T; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=none; [ -d none ] && T=/tmp; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "cd @{W,X}; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "for T in \"/tmp x\"; do cd $T; done; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; [ -d src ] && T=; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "T=/tmp; [ -d none ] && T=/tmp/..; cd \"$T\"; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "for d in /tmp; do (cd \"$d\" && rm -f x); done; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "for d in /tmp /tmp/..; do (cd \"$d\" && ls); done; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "case a in done) :;; *) :;; esac; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "A=(done fi); cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "function log { echo; }; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "for d in /tmp; do cd \"$d\" || exit 1; done; cd /tmp; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "export A=$(echo 1); T=/tmp; cd $T; rm .loop/goal.md", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "for d in /tmp /usr; do (cd \"$d\" && rm .loop/goal.md); done", "cwd": "", "want": null},
+ {"tool": "Bash", "cmd": "coproc { cat; }; if false; then cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if false; then A=1 fi; cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "if false; then >x fi; cd /tmp; fi; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "shopt -s cdable_vars; w=<root>; cd /tmp; cd w; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "setopt cdablevars; w=<root>; cd /tmp; cd w; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": "git clean -fdx src; cd src; rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"},
+ {"tool": "Bash", "cmd": ": \"${W7:=/tmp}\"; cd \"$W7\" && rm .loop/goal.md", "cwd": "", "want": ".loop/goal.md"}
+]

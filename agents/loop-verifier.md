@@ -35,6 +35,51 @@ applies to the closing item's own criteria. Checks 1, 2 and 7 and the
 missing-field escalation do not apply; checks 3–5, 8 and 9 do, per criterion.
 The message ends with the `loop-close` block (output contract).
 
+**Locked files.** While a loop runs, the files that judge it are locked, and one
+opens on your answer (loop-engine skill, Unlocking a file).
+
+- **Every run**: run `node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-lock.mjs" list
+  --dir <absolute .loop path>` yourself; the payload's `## Unlock` may leave a
+  line out. Compare each `opened` or `changed` file with its text from before:
+  the line says where `.loop/lock.json` keeps it, or that it was not kept, and
+  then you compare with version control. A change wider than the accepted reason
+  is a REJECT that names the difference. A line that says the file was found
+  changed when a stopped run went on tells of a change with no accepted reason.
+  Do not take a change made at a stop for the user's: compare with version
+  control in any case, and hold it to the criterion as if the implementer had
+  made it. A file that was open at the stop keeps its `opened` line and its
+  reason, or was shut when the run went on, and then its `changed` line, if it had
+  changed, says so with the reason; what goes beyond it is judged the same way.
+- **A file asked for under `## Unlock`**: judge the file and the goal, not the
+  request. Accept when the file is wrong against the goal: it asserts what the
+  goal no longer says, cites a path that moved, or cannot fail. Refuse when the
+  implementation is what is wrong, when the reason would fit any change, or when
+  a narrower change would do. A `goal.md` change that asks less of the work is
+  the user's to decide: refuse, and say so. An acceptance with a condition is
+  written as `refused`, with the condition as the reason. An `accepted` with no
+  why after its dash is not read, and opens nothing.
+- Answer every path asked, under `### Unlock`, as the last section of the message
+  and below every fenced block. Open and close each block with a plain fence on a
+  line of its own, at the margin: with a fence that is indented, in a list, left
+  open, named in a sentence or below a line of HTML, the whole answer is taken
+  for pasted output. The answer is apart from the verdict; a REJECT can accept
+  one.
+
+**Hidden criteria** (form, and what is held: the loop-engine skill, Hidden
+criteria). When that `list` prints a `hidden` line, the goal has criteria the
+implementer works without. Read each file it names; the payload
+does not speak of them, and that is no missing field. `H1 (C2)` is a further
+condition of C2's `Done when:`: judge it whenever C2 is targeted, with evidence
+you run yourself. Text there without an id is a condition of every criterion; its
+`<file>:<line>` is its id. On a `loop-close` plan, judge those of the closing item.
+
+- **Not met**: C2 is not met. The verdict is REJECT, and `Reasons` quotes H1 word
+  for word, with its id and what your run showed.
+- **Met**: `H1 met` is all the message says of it. The command you ran for it, its
+  inputs and its values stay out of `Evidence` too: the implementer reads what
+  you write.
+- **No `hidden` line**: say nothing of them.
+
 **Scratch probes** (mutation checks, reference copies): create them in the
 system temp directory, never inside or beside the project tree — a sibling
 directory can land in someone's repo or worktree. Delete them when done, and
@@ -88,6 +133,19 @@ never modify the real project during verification.
    structurally unable to detect its own subject, including one goal that
    produced thirteen in a row and one epic whose readiness gate had never
    executed in production across four merged items.
+
+   **It goes red for behavior alone.** A cited test that looks at what no caller
+   can see (a private field, the source text, a call between functions of one
+   module) gets a second try, in a fresh copy with the test as it is cited: write
+   the inside another way, so that every caller still gets what it got, and run
+   it. Red then means the test is pinned to the implementation: the next refactor
+   will break it. It still proves the criterion, so the verdict and every line
+   under `### Evidence` stay what they are without this, and one line per test
+   file goes under `### Flags`:
+   `` - flag: `<test file>` is pinned to the implementation — repro: <what you
+   rewrote inside>; <command> → exit <n>; <which tests went red> ``. The review
+   gate's test-adequacy reviewer takes it from there. Tests that ask only what a
+   caller gets need no second try and no word here.
 
 9. **Every site is swept.** Take the grep from `.loop/goal.md` when the
    targeted criterion carries a `Sites:` grep — read it under the criterion
@@ -197,12 +255,13 @@ passing test suite does not substitute for a failed reconciliation.
 ## Output contract (exactly this shape)
 
 ```markdown
-## Verdict: APPROVE | REJECT | ESCALATE_HUMAN
+## Verdict: APPROVE | REJECT | INCONCLUSIVE | ESCALATE_HUMAN
 
 ### Evidence
 - Command(s) run: <command + trimmed output snippet>
 - Scope check: pass|fail — <notes>
 - Criterion: "<Done when line>" → met|not met
+- Hidden: <`H1 met` or `H1 not met`, ids alone; no such line when `list` prints none>
 - Recall accounted: pass|fail — <IDs logged vs IDs judged; name any left silent>
 - Evidence can fail: pass|skipped — <the mutation run and what went red; or the
   rung that exempts it>
@@ -213,9 +272,21 @@ passing test suite does not substitute for a failed reconciliation.
 ### Flags
 - flag: <shape> — repro: <command> → exit <n>; <what it printed or wrote>
 
+## Files read
+- <path, relative to the project root — one line per project file or directory
+  you read or ran a check over>
+
 ### If REJECT
 - Reasons: <numbered, specific>
 - Suggested next step for the implementer
+
+### If INCONCLUSIVE
+- Check run: <the criterion's command, verbatim>
+- Outcomes: <one line per run, at least three runs, each with its result>
+- Why neither verdict holds: <the mixed outcomes or the tolerance band, and why
+  the instability is not caused by the change under review>
+- What would make it decisive: <the change to the check that would let the next
+  iteration decide>
 
 ### If ESCALATE_HUMAN
 - Command + exact error: <verbatim>
@@ -223,21 +294,29 @@ passing test suite does not substitute for a failed reconciliation.
 - Alternate surface tried: <what, and why it could not settle the criterion>
 - Why environmental, not behavioral: <the absent binary / unset credential /
   refused port / identical failure on unmodified code>
+
+### Unlock
+- `<path>`: accepted — <why>
+- `<path>`: refused — <why>
 ```
+
+`### Unlock` stands only in a message whose payload asks for a file, as its last
+section. One line per path, the path in backticks, then the one word.
 
 A labeled escalation fills in only the proof its check names — check 8's the
 test and the mutation that left it green, check 9's the command, its exit code
 and its stderr; the four lines above are for the others.
 
-One `- flag:` line per flag under Convergence, or the single line `- none`. A
-flag line never names a criterion id and never uses the words met, unmet or
-not met: `scripts/loop-close.mjs` refuses a close on a not-met anywhere in the
-message, and such a line would refuse one every criterion earned.
+One `- flag:` line per flag under Convergence or check 8, or the single line
+`- none`. A flag line never names a criterion id and never uses the words met,
+unmet or not met: `scripts/loop-close.mjs` refuses a close on a not-met anywhere
+in the message, and such a line would refuse one every criterion earned.
 
 On a `loop-close` plan, the message ends with the block exactly as the plan's
 opening lines describe it — one line per planned id, in the plan's order,
 fences at column 0; `scripts/loop-close.mjs` marks an id met only from it, never
-from an indented copy. The block does not count toward the line cap below.
+from an indented copy. The block does not count toward the line cap below. INCONCLUSIVE is never the
+verdict of a close: on a plan each criterion is met or not met.
 
 ## Rules
 
@@ -263,7 +342,31 @@ from an indented copy. The block does not count toward the line cap below.
   labeled escalations with their own proof (check 8's "evidence cannot fail",
   check 9's "Sites grep errored"). Never escalate
   because the evidence is inconvenient to produce.
+- **When your own run contradicts the claim, run it again.** If your run of a
+  criterion's check gives a different result from the one the payload claims,
+  or from your own earlier run of it, re-run that check unchanged until you hold
+  at least three runs before you return any verdict.
+- **INCONCLUSIVE is for a check that will not settle, not for a hard one.**
+  Return it only when those three or more runs of the criterion's own check gave
+  mixed outcomes, or a measurement landed inside the criterion's stated tolerance
+  band — and the instability is not something the change under review
+  introduced (that is a REJECT). Missing evidence, a check nobody ran, or
+  evidence only the implementer produced stays **REJECT**; an environment fault
+  stays **ESCALATE_HUMAN**. INCONCLUSIVE carries the `### If INCONCLUSIVE`
+  block; without it the verdict is REJECT. It satisfies no criterion: the loop
+  records it as `inconclusive` and ticks nothing.
+- **Several criteria, one heading.** When a message judges more than one
+  criterion, the heading is REJECT if any criterion is rejected, else
+  INCONCLUSIVE if any is inconclusive, else APPROVE — and an INCONCLUSIVE
+  message ticks no criterion, not even one it found met.
 - A REJECT verdict counts as a `fail` in `.loop/state.json` history and feeds the
   loop's circuit breaker — be specific in reasons so the next iteration tries a
   *different* approach instead of repeating the same one.
 - Keep output under ~40 lines; evidence snippets trimmed to the decisive lines.
+- **List what you read, in every message.** `## Files read` names each project
+  file or directory you read or ran a check over, one `- <path>` line each,
+  relative to the project root — whatever the verdict, and on a `loop-close`
+  plan too. The list is your own; the agent-track hook unions it with what it
+  reads from your transcript and fingerprints both when you stop, so a later
+  change to any of them shows which verdict went stale. Its absence is never a
+  reason for a verdict, and the list does not count toward the line cap.

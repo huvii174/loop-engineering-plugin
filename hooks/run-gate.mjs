@@ -27,7 +27,8 @@
 
 import { writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { readStdinJson, hooksOff, runStanding, isPlainId } from './lib.mjs';
+import { readStdinJson, hooksOff, projectOf, runStanding, isPlainId, readIfExists, leave } from './lib.mjs';
+import { doneCheck, formatProblems } from '../scripts/loop-scope.mjs';
 
 const MAX_NUDGES = 3;
 const STALE_MS = 30 * 60 * 1000;
@@ -69,13 +70,24 @@ function bump(standing, field, cap) {
 
 const nudge = (standing) => bump(standing, 'nudge', MAX_NUDGES);
 
-function nextAction(next, loop) {
+function nextAction(next, loop, cwd) {
   const mine = loop && loop.backlog_item === next.id;
   if (mine && loop.status === 'running') {
     return `item ${next.id}'s loop is mid-flight (iteration ${loop.iteration ?? 0}/${loop.max_iterations ?? 12}) — ` +
       `run the breaker and take the next iteration`;
   }
   if (mine && loop.status === 'done') {
+    // verdict-integrity item 5: a done the shared check refuses is not done (fail open on a throw).
+    let lines = null;
+    try {
+      const check = doneCheck({ state: loop, goalText: readIfExists(join(cwd, '.loop', 'goal.md')) ?? '', root: cwd, files: 'all' });
+      if (!check.ok) lines = formatProblems(check.problems);
+    } catch { lines = null; }
+    if (lines) {
+      return `item ${next.id}'s loop says done, but the done check refuses it (${lines.join('; ')}) — ` +
+        're-verify: spawn a fresh loop-verifier on the named criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, ' +
+        `record the review gate again when one is on record (--review-gate), write done with loop-record.mjs --status done and run the close step`;
+    }
     return `item ${next.id}'s loop is done but its backlog row is not — run the close step ` +
       `(commands/loop.md "On every stop" step 3: loop-close.mjs writes done on a full APPROVE), ` +
       `then memory, then the next item's design gate`;
@@ -89,7 +101,7 @@ function nextAction(next, loop) {
 async function main() {
   if (hooksOff()) return 0;
   const input = await readStdinJson();
-  const cwd = input.cwd || process.cwd();
+  const cwd = projectOf(input.cwd || process.cwd());
 
   const standing = runStanding(cwd);
   if (!standing) return 0;
@@ -115,7 +127,7 @@ async function main() {
   process.stderr.write(
     `run-gate: epic run "${slug}" (${run.data.hands_off ? 'hands-off' : 'interactive'}) is still open — ` +
     `${done.length} of ${order.length} items done; next is item ${next.id}` +
-    `${next.title ? `: "${next.title.slice(0, 120)}"` : ''}. Continue the runner: ${nextAction(next, loop)}. ` +
+    `${next.title ? `: "${next.title.slice(0, 120)}"` : ''}. Continue the runner: ${nextAction(next, loop, cwd)}. ` +
     `If the user asked to stop, delete .loop/run.json and stop instead — that is the cancel. ` +
     `Otherwise the run stops only on a stuck item, a human-gated item, or a spent budget. ` +
     `Nudge ${count}/${MAX_NUDGES} at this position.\n`
@@ -123,4 +135,4 @@ async function main() {
   return 2;
 }
 
-main().then((code) => process.exit(code)).catch(() => process.exit(0));
+main().then(leave).catch(() => process.exit(0));

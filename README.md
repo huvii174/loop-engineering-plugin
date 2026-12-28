@@ -25,15 +25,18 @@ evidence-routing and memory-lifecycle rules are adapted from
 | skill | `loop-memory` | index/body split, four memory shapes, promotion gate, entry lifecycle, recall budget, calibration examples |
 | skill | `loop-review` | the review gate: parallel fresh-context reviewers, adversarial refutation |
 | skill | `prompt-craft` | compiles the ask into `.loop/prompt.md`; composes every `Agent()` brief |
-| agent | `loop-verifier` | per-iteration verdict, reject-by-default, owns the evidence routing table; check 8 mutates each cited test to prove it can go red |
-| agent | `plan-critic` | tenth man against the signed-off design, before any iteration runs; every finding carries a severity (`blocker`/`critical` make it REJECT); attack 8 re-runs every `Sites:` grep (exercised on `fixtures/sites-critic/`), attack 9 holds a redesign to its excluded directions |
+| agent | `loop-verifier` | per-iteration verdict, reject-by-default, owns the evidence routing table; check 8 mutates each cited test to prove it can go red, and flags one that goes red when only the code's inside changes |
+| agent | `plan-critic` | tenth man against the signed-off design, before any iteration runs; every finding carries a severity (`blocker`/`critical` make it REJECT); attack 8 re-runs every `Sites:` grep (exercised on `fixtures/sites-critic/`), attack 9 holds a redesign to its excluded directions, attack 10 reads the evaluator lock |
 | agent | `tenth-man-arbiter` | under `--hands-off`, rules a disagreement with the tenth man past two open rounds — each finding of the judged round UPHELD or OVERRULED with its severity; PROCEED defers, REDESIGN stops (outcome computed by code) |
 | agent | `epic-planner` | proposes the backlog; never designs, never edits |
 | hook | `boundary-gate` · `memory-gate` · `run-gate` · `agent-track` · `loop-reminder` · `memory-recall` | the deterministic layer (see below) |
 | script | `loop-breaker.mjs` | the circuit breaker, as code rather than as a prompt |
 | script | `loop-critique.mjs` | the tenth man's verdicts as records — `.loop/critique/r<N>.md` (severity counts, a mislabelled verdict rounded up to REJECT) and the arbiter's rulings `a<N>.md` (a PROCEED also copied to the epic ledger), bound to `run_id` and the design they judged, written by `agent-track` from the agent's own report — the hand-back message or its last message (`record`/`rule` relay them on Codex; `status` reads them; `excluded` prints a REDESIGN's excluded directions; `deferred --epic` prints the ledger as `loop-findings`). The breaker reads them before iteration 1 |
-| script | `loop-record.mjs` | the only writer of `state.json.history` — holds the verdict enum, reconciles the recall inbox, refuses rather than half-writes |
-| script | `loop-archive.mjs` | run/epic archiving, hygiene sweep, retention — deterministic, so the layout cannot drift; `run` refuses the integration point's and the last row's run, and `epic` the epic, until its epic gate is recorded (`run` · `epic` · `hygiene` · `prune`; all support `--dry-run`, `prune` is dry until `--yes`) |
+| script | `loop-record.mjs` | the only writer of `state.json.history` — holds the verdict enum, reconciles the recall inbox, refuses rather than half-writes, and, on a marked run, refuses `done` while a review fix is newer than the last recorded review gate; keeps the review gate per dimension with the files each one examined, and names what a fix sends back to review (`--review-rerun`) |
+| script | `loop-scope.mjs` | the files a verdict rests on — what each criterion cites and what the verifier read, fingerprinted by `agent-track` at the verifier's stop into `.loop/scope/<agent>.json`, copied into a pass's history entry by `loop-record.mjs --verifier-agent` on runs marked `"scope_record": "required"` |
+| script | `loop-lock.mjs` | the evaluator lock — which files a goal is judged on, their snapshot in `.loop/lock.json` (of a hidden criterion its sha256 alone), and what a Bash, Monitor or PowerShell command writes, read from its text; `list` shows what a goal locks, excepts and leaves open, and which files an accepted reason has opened or changed. A locked file is meant to change only through an iteration whose reason a `loop-verifier` accepted; the recorder opens it for that iteration, and the criteria that rest on it are judged again. Its write forms are data in `fixtures/loop-lock/`, run by `test-loop-lock.mjs` |
+| module | `hooks/hidden.mjs` | the hidden criteria, further conditions a user may ask for at the design gate: a fresh agent or the user writes them, a `loop-verifier` judges them, the implementer does not see them (loop-engine skill, Hidden criteria). It says which calls of Read, Grep, Glob, Bash, Monitor and PowerShell would show a file under `.loop/hidden-criteria/` while the loop runs; `boundary-gate` refuses those to everyone but a `loop-verifier`. What is refused, and what passes though it shows one, is data in `fixtures/hidden-criteria/`, run by `test-hidden-criteria.mjs` |
+| script | `loop-archive.mjs` | run/epic archiving, hygiene sweep, retention — deterministic, so the layout cannot drift; the hidden criteria a run was judged by go with it; `run` refuses the integration point's and the last row's run, and `epic` the epic, until its epic gate is recorded (`run` · `epic` · `hygiene` · `prune`; all support `--dry-run`, `prune` is dry until `--yes`) |
 | script | `loop-close.mjs` | an epic item's close as code — `plan` lists what the close verifier re-runs (upstream `proven.md` criteria, the item's own, its claimed ACs; `Kind: dated` ones as context), `close` writes `done` only when the verifier's ```loop-close block marks every id met; `append` turns the epic gate's findings into one numbered integration row on the backlog and `run.json`'s order; tested on `fixtures/dogfood-epic/` (hash-pinned) by `test-loop-close.mjs` |
 | script | `memory-lint.mjs` | store health as code — `reach` (a body no trigger can reach), `budget`, `schema`; blocks the memory gate, runnable by hand during a pass |
 | script | `migrate-memory.mjs` | one-way migration of a flat memory store into the index/body tree; `--solutions` assigns the stable `S-NNN` handles that let a slug be renamed |
@@ -156,27 +159,38 @@ this plugin runs *inside* the loop, so nothing could catch a session that ends
 mid-habit — or one that never typed a slash command at all. All are
 stat/glob/string checks only (no model calls), exit in microseconds when a
 project has no `.loop/`, **fail open** on any error, and can be disabled with
-`LOOP_HOOKS_OFF=1`. Each runs in exec form (`node` + the script path, no shell),
-so on Windows none of them goes through Git Bash. To keep the agent off Git Bash
+`LOOP_HOOKS_OFF=1`. While a project has a run (`.loop/state.json`) they hold from
+any directory in it, so a session that has done `cd src` meets the same ones;
+between two runs, count on them at its root alone. A directory with a `.loop/` of
+its own is a project of its own; while it has no run, edits and commands made from it
+are held to the run above it as well. Each runs in exec form (`node` + the script path, no
+shell), so on Windows none of them goes through Git Bash. To keep the agent off Git Bash
 too, set `{"shell":{"gitBash":false}}` in `.loop/config.json` (or
-`LOOP_GIT_BASH=off`): `boundary-gate` then refuses the Bash tool and
-`loop-reminder` names the PowerShell route for the plugin's scripts.
+`LOOP_GIT_BASH=off`): `boundary-gate` then refuses the Bash tool and Monitor
+commands, and `loop-reminder` names the PowerShell route for the plugin's
+scripts.
 
 | Hook | Event | What it does |
 |---|---|---|
-| `boundary-gate` | PreToolUse (Edit/Write/MultiEdit/NotebookEdit · Agent/Task · Bash) | While a loop is `running`, blocks edits to paths under `Do not touch:` lines in goal.md's `## Global boundaries` — a Must-not upgraded from verifier-caught to mechanically impossible. In every status, blocks edits under `.loop/critique/` and the epic ledger `.loop/epics/<slug>/rulings/`: the tenth man's records are written by code. Refuses a `plan-critic` or `tenth-man-arbiter` spawn carrying `name`: with agent teams on it runs as a teammate, whose report never reaches `agent-track`. Refuses the Bash tool only when Git Bash is switched off for the project |
+| `boundary-gate` | PreToolUse (Edit/Write/MultiEdit/NotebookEdit · Agent/Task · Bash/Monitor/PowerShell · Read/Grep/Glob) | While a loop is `running`, blocks edits to paths under `Do not touch:` lines in goal.md's `## Global boundaries` — a Must-not upgraded from caught by the verifier to refused by code. In the same status, blocks writes to `goal.md` and to the files its `Evidence:` fields name, from the edit tools and from the shell forms it can read (limits: the loop-engine skill, The evaluator lock), and refuses a call that would show a file under `.loop/hidden-criteria/` to anyone but a `loop-verifier` (limits: Hidden criteria, in the same skill). In every status, refuses a verifier's payload that repeats a hidden criterion, and blocks edits under `.loop/critique/` and the epic ledger `.loop/epics/<slug>/rulings/`: the tenth man's records are written by code. Refuses a `plan-critic` or `tenth-man-arbiter` spawn carrying `name`: with agent teams on it runs as a teammate, whose report never reaches `agent-track`. Refuses a shell command, in Bash, Monitor or PowerShell, that reaches `.loop/scope/`: what a verifier read is recorded by code too. Refuses the Bash tool and Monitor commands when Git Bash is switched off for the project |
 | `memory-gate` | Stop | Blocks ending the session (once) when the loop reached a terminal state but `.loop/memory/` wasn't touched afterwards, scratch was never distilled, recalled entries were never accounted for in a `Recall:` line, or an `_index.md` is over its reading budget. **Ad-hoc branch:** with no loop involved, if the session edited files while working through errors and captured nothing, nudges once for a one-liner in `scratch/adhoc.md` |
 | `run-gate` | Stop | While `.loop/run.json` names an epic run and its backlog still has an item not `done`, blocks ending the session and names the next item — the runner's continuity as code rather than prose. Silent on every legitimate stop and bounded by a nudge cap — both defined once, in the loop-engine skill's `run.json` section |
-| `agent-track` | SubagentStart / SubagentStop · PostToolUse on `SubagentHandback` | Keeps one empty file per running subagent under `.loop/.agents-running/<session>/`, so `run-gate` stays silent while the session waits on an agent it spawned (a file older than 30 minutes no longer counts). It also records a `plan-critic`'s report — and a `tenth-man-arbiter`'s ruling, whose PROCEED it copies to the epic ledger under this session's cwd — verbatim through `loop-critique.mjs` — the message it hands back through `SubagentHandback` (auto mode), else its last message at stop — so the verdict reaches disk without passing through the designer. Always exits 0; writes nothing without a plain `session_id` and `agent_id`; the silence is capped at 20 stops per position |
+| `agent-track` | SubagentStart / SubagentStop · PostToolUse on `SubagentHandback` | Keeps one empty file per running subagent under `.loop/.agents-running/<session>/`, so `run-gate` stays silent while the session waits on an agent it spawned (a file older than 30 minutes no longer counts). It also records a `plan-critic`'s report — and a `tenth-man-arbiter`'s ruling, whose PROCEED it copies to the epic ledger in this session's project — verbatim through `loop-critique.mjs` — the message it hands back through `SubagentHandback` (auto mode), else its last message at stop — so the verdict reaches disk without passing through the designer. Always exits 0; writes nothing without a plain `session_id` and `agent_id`; the silence is capped at 20 stops per position |
 | `loop-reminder` | SessionStart | One context line when the project has an open (`running`/`stuck`) loop, one more when `.loop/run.json` holds an open epic run (progress, next item, the resume command), plus a **memory digest** (what `.loop/memory/` holds) so ad-hoc sessions know the store exists, and a warning when nothing in the store is tracked by git — silenced by `{"memory":{"git":false}}` in `.loop/config.json` or `LOOP_MEMORY_GIT=off`; with Git Bash switched off, the PowerShell route with the resolved scripts path |
 | `memory-recall` | UserPromptSubmit | **Ambient recall** — keyword-matches the indexes against each (non-slash) user prompt. A strong match arrives with its **body already inlined**; weaker ones arrive as a trigger plus the exact `grep` that opens the body — a pointer nobody follows is a recall that did not happen. 5-entry budget, labeled supplementary, injected IDs logged to `.loop/.recall-log` |
 
 Deliberately NOT hooks: memory *distillation* (needs judgment — the ad-hoc nudge
 collects raw one-liners, but only `/loop-engineering:memory` turns scratch into
 durable entries) and self-evaluation (the breaker already runs as code inside the
-loop). Verify with `node scripts/test-hooks.mjs` (1056 checks); the scripts have
-their own suites — `test-loop-archive.mjs` (97), `test-migrate-memory.mjs` (92),
-`test-loop-critique.mjs` (594).
+loop). Verify with `node scripts/test-hooks.mjs` (1289 checks); the scripts have
+their own suites — `test-loop-lock.mjs` (107), `test-loop-scope.mjs` (253),
+`test-loop-record.mjs` (197), `test-loop-breaker.mjs` (114), `test-loop-close.mjs`
+(346), `test-loop-archive.mjs` (112), `test-loop-critique.mjs` (770),
+`test-hidden-criteria.mjs` (61), `test-hidden-held.mjs` (66),
+`test-project-root.mjs` (1002), `test-memory-lint.mjs` (27),
+`test-migrate-memory.mjs` (92), `test-codex.mjs` (13). The agents' prompts have an
+eval suite, 14 cases under `evals/`, run by hand before a release with
+`evals/_tools/suite.sh <new dir>`; it calls the model, about 13 USD.
 
 ## Commands
 
@@ -296,7 +310,9 @@ grounded entry loses its index line long before it loses its knowledge.
 surface (behavior, CLI output, model-visible text, docs, published artifact,
 migration, performance, deletion) and the narrowest check that would fail if the
 work were wrong; `loop-verifier` carries the routing table and refuses a broad
-green suite offered in place of the missing narrow check. `ESCALATE_HUMAN`
+green suite offered in place of the missing narrow check. `INCONCLUSIVE` is
+narrow: the verifier ran the criterion's own check at least three times and
+the outcomes stayed mixed — it ticks nothing and the loop continues. `ESCALATE_HUMAN`
 carries a proof burden of its own — command, exact error, the unchanged retry,
 and what makes the failure environmental — because escalate entries are excluded
 from the breaker's counters, and an escalation nobody has to justify is the

@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: sites-critic-missing-hit
+description: The plan critic challenges a design whose goal lists the price sites but misses one.
+context:
+  scaffold_script: stage-workspace.sh

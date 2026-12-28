@@ -11,6 +11,7 @@ import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs'; // item 2: the CONTINUE line's plugin version
 
 // Hands-off disputes past two open rounds, settled by the arbiter's ruling.
 const OPEN2 = (verdicts = ['REVISE', 'REVISE']) => {
@@ -68,6 +69,11 @@ const ARBITER_CASES = [
     stop: false,
     state: { ...S0, tenth_man_ruling: 'D-012' }, env: { ruling: true, critique: OPEN2(['REVISE', 'REJECT']), arbiter: RULED('REDESIGN') } },
 ];
+
+// Item 2 history builders: a pass, a fail, an inconclusive round — each scored and aimed at a criterion.
+const IP = (n, cp) => ({ n, intent: `iteration ${n}`, verdict: 'pass', kind: 'criterion', criteria_passed: cp });
+const IF = (n, sig, approach) => ({ n, intent: `iteration ${n}`, verdict: 'fail', kind: 'criterion', criteria_passed: 0, error_signature: sig, approach });
+const II = (n, cp, kind = 'criterion') => ({ n, intent: `probe ${n}`, verdict: 'inconclusive', kind, criteria_passed: cp });
 
 const CASES = [
   {
@@ -566,6 +572,79 @@ const CASES = [
     ] },
     env: { critique: { run_id: 'r1', records: [], latest: null, approved: false, revise_rounds: 0 } },
   },
+  // ---- verdict-integrity item 2: `inconclusive` (D-vi-005, D-vi-032, D-vi-033).
+  {
+    name: 'inconclusive: extends the no-progress chain, shows its own count, and is outside the plateau window',
+    stop: false,
+    counters: { trailing_fails: 1, inconclusive: 1, plateau: 1, stagnation: 0, frustration: 0, bookkeeping: 0 },
+    state: { iteration: 2, record_contract_since: 1, history: [IP(1, 1), II(2, 1)] },
+  },
+  {
+    name: 'inconclusive: a pass after it closes the chain, as after a fail',
+    stop: false,
+    counters: { trailing_fails: 0, inconclusive: 1 },
+    state: { iteration: 3, record_contract_since: 1, history: [IF(1, 'boom', 'try a'), II(2, 0), IP(3, 1)] },
+  },
+  {
+    name: 'inconclusive: escalate stays outside every counter while inconclusive is counted',
+    stop: false,
+    counters: { trailing_fails: 2, stagnation: 1, inconclusive: 1 },
+    state: { iteration: 3, record_contract_since: 1, history: [IF(1, 'boom', 'try a'), { n: 2, intent: 'x', verdict: 'escalate', kind: 'criterion', criteria_passed: 0 }, II(3, 0)] },
+  },
+  {
+    name: 'inconclusive: stepped over by stagnation and frustration — fail A, inconclusive, fail A counts 2',
+    stop: false,
+    advisories: ['stagnation', 'frustration'],
+    counters: { trailing_fails: 3, stagnation: 2, frustration: 2, inconclusive: 1 },
+    state: { iteration: 3, record_contract_since: 1, history: [IF(1, 'boom: x is undefined', 'patch the loader'), II(2, 0), IF(3, 'boom: x is undefined', 'patch the loader')] },
+  },
+  {
+    name: 'inconclusive: four in a row reach no-progress - 1 — the advisory, no stop',
+    stop: false,
+    advisories: ['no-progress'],
+    counters: { trailing_fails: 4, stagnation: 0, frustration: 0, inconclusive: 4 },
+    state: { iteration: 4, record_contract_since: 1, history: [II(1, 0), II(2, 0), II(3, 0), II(4, 0)] },
+  },
+  {
+    name: 'inconclusive: four mixed fails and one inconclusive trip no-progress, the detail naming the inconclusive round',
+    stop: true, reason: 'no-progress',
+    detail: ['5 consecutive failures or inconclusive rounds with no pass in between (1 inconclusive)'],
+    counters: { trailing_fails: 5, inconclusive: 1 },
+    state: { iteration: 5, record_contract_since: 1, history: [IF(1, 'TypeError a', 'approach one'), IF(2, 'RangeError b', 'a second idea'), IF(3, 'SyntaxError c', 'third path taken'), IF(4, 'EvalError d', 'fourth distinct try'), II(5, 0)] },
+  },
+  {
+    name: 'inconclusive: five plain fails keep the 1.4.1 no-progress detail',
+    stop: true, reason: 'no-progress',
+    detail: ['5 consecutive failures with no pass in between (each failing differently)'],
+    counters: { trailing_fails: 5, inconclusive: undefined },
+    state: { iteration: 5, record_contract_since: 1, history: [IF(1, 'TypeError a', 'approach one'), IF(2, 'RangeError b', 'a second idea'), IF(3, 'SyntaxError c', 'third path taken'), IF(4, 'EvalError d', 'fourth distinct try'), IF(5, 'URIError e', 'fifth unrelated go')] },
+  },
+  {
+    name: 'inconclusive: does not break a flat run — three flat passes, inconclusive, a fourth flat pass trips plateau',
+    stop: true, reason: 'plateau',
+    counters: { plateau: 4, inconclusive: 1 },
+    state: { iteration: 5, record_contract_since: 1, history: [IP(1, 1), IP(2, 1), IP(3, 1), II(4, 1), IP(5, 1)] },
+  },
+  {
+    name: 'inconclusive: its count never moves the bookkeeping baseline (a hand-written lower count is ignored)',
+    stop: false,
+    counters: { bookkeeping: 1, inconclusive: 1 },
+    state: { iteration: 3, record_contract_since: 1, history: [IP(1, 1), II(2, 0), IP(3, 1)] },
+  },
+  {
+    name: 'inconclusive: before the record contract the word keeps its 1.4.1 coercion (escalate, warned)',
+    stop: false,
+    warnings: ['not pass|fail|escalate'],
+    counters: { trailing_fails: 0, inconclusive: undefined },
+    state: { iteration: 1, history: [{ n: 1, intent: 'x', verdict: 'inconclusive', criteria_passed: 0 }] },
+  },
+  {
+    name: 'inconclusive: read as the new verdict only at or after record_contract_since',
+    stop: false,
+    warnings: ['not pass|fail|escalate'],
+    counters: { trailing_fails: 1, inconclusive: 1 },
+    state: { iteration: 2, record_contract_since: 2, history: [{ n: 1, intent: 'x', verdict: 'inconclusive', criteria_passed: 0 }, II(2, 0)] },
+  },
   ...ARBITER_CASES,
 ];
 
@@ -592,6 +671,33 @@ const UNITS = [
   ['context block survives an empty history', () => contextBlock({ iteration: 0, history: [] }).includes('first attempt')],
   ['context block carries the state.json warning into the next prompt',
     () => contextBlock({ iteration: 0, history: [], breaker: { stagnation: 0 } }).includes('WARNING (state.json)')],
+  // ---- verdict-integrity item 2: the printed forms of `inconclusive`
+  ['inconclusive: the no-progress advisory names the inconclusive rounds when the chain holds one', () => {
+    const v = analyze({ iteration: 4, record_contract_since: 1, history: [IF(1, 'a', 'one'), IF(2, 'b', 'two two'), IF(3, 'c', 'three x'), II(4, 0)] });
+    return (v.advisories ?? []).find((a) => a.reason === 'no-progress')?.detail === '4 consecutive failures or inconclusive rounds with no pass in between (1 inconclusive) — one more trips the breaker. Consider a smaller increment or a probe that yields evidence instead of a fix.';
+  }],
+  ['inconclusive: the no-progress advisory keeps its 1.4.1 text when the chain holds none', () => {
+    const v = analyze({ iteration: 4, record_contract_since: 1, history: [IF(1, 'a', 'one'), IF(2, 'b', 'two two'), IF(3, 'c', 'three x'), IF(4, 'd', 'four four')] });
+    return (v.advisories ?? []).find((a) => a.reason === 'no-progress')?.detail === '4 consecutive failures with no pass in between — one more trips the breaker. Consider a smaller increment or a probe that yields evidence instead of a fix.';
+  }],
+  ['inconclusive: --context marks it [inconclusive] (even as a review-fix), lists it under the streak, counts it on the status line', () => {
+    const c = contextBlock({ iteration: 3, record_contract_since: 1, history: [IF(1, 'boom', 'patch'), II(2, 0), II(3, 0, 'review-fix')] });
+    return c.includes('- [inconclusive] iter 2: probe 2') && c.includes('- [inconclusive] iter 3: probe 3')
+      && c.includes('### Current failure streak\n- 1x boom\n- 2x inconclusive (no verdict reached)')
+      && c.includes('| bookkeeping 0 | review-fixes 1 | inconclusive 2');
+  }],
+  ['inconclusive: --context keeps the [bookkeeping] mark for a transparent pass beside an inconclusive round', () => {
+    const c = contextBlock({ iteration: 3, record_contract_since: 1, history: [IP(1, 1), II(2, 1), IP(3, 1)] });
+    return c.includes('- [pass] iter 1: iteration 1') && c.includes('- [inconclusive] iter 2: probe 2') && c.includes('- [bookkeeping] iter 3: iteration 3');
+  }],
+  ['inconclusive: --context prints no failure-streak block when the chain is empty', () => {
+    const c = contextBlock({ iteration: 2, record_contract_since: 1, history: [II(1, 0), IP(2, 1)] });
+    return c.includes('- [inconclusive] iter 1: probe 1') && !c.includes('### Current failure streak');
+  }],
+  ['inconclusive: --context status line and streak block read as on 1.4.1 when there is none', () => {
+    const c = contextBlock({ iteration: 2, record_contract_since: 1, history: [IF(1, 'boom', 'patch'), IF(2, 'boom', 'patch')] });
+    return c.includes('### Current failure streak\n- 2x boom') && !c.includes('inconclusive') && /\| review-fixes 0\n/.test(c + '\n');
+  }],
 ];
 
 let failed = 0;
@@ -714,6 +820,40 @@ const REJ = '## Verdict: REJECT\n\n### Findings\n- **Finding 1 (critical):** c\n
   utimesSync(decision, after, after);
   const late = breakerOn(dir);
   e2eCheck('e2e (ii): the same heading written after r2 → exit 0', late.status === 0 && /^CONTINUE/.test(late.stdout), `${late.status} ${late.stdout}${late.stderr}`);
+  rmSync(root, { recursive: true, force: true });
+}
+{
+  // verdict-integrity item 2: the default-mode CONTINUE line, whole, with and without an inconclusive round.
+  const version = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '.claude-plugin', 'plugin.json'), 'utf8')).version;
+  const root = mkdtempSync(join(tmpdir(), 'loop-breaker-inc-'));
+  const dir = join(root, '.loop');
+  mkdirSync(dir, { recursive: true });
+  const stage = (history) => writeFileSync(join(dir, 'state.json'), JSON.stringify({ status: 'running', run_id: 'run-inc', tier: 'small', iteration: history.length, max_iterations: 12, record_contract_since: 1, history }));
+  stage([IP(1, 1), IF(2, 'boom', 'patch')]);
+  const plain = breakerOn(dir);
+  e2eCheck('e2e (inconclusive): CONTINUE line without an inconclusive round is the 1.4.1 line',
+    plain.status === 0 && plain.stdout === `CONTINUE [plugin v${version}] — iteration 2/12, stagnation 1, frustration 1, consecutive fails 1, criteria-flat 1, bookkeeping 0, review-fixes 0\n`, JSON.stringify(plain.stdout));
+  stage([IP(1, 1), IF(2, 'boom', 'patch'), II(3, 1)]);
+  const inc = breakerOn(dir);
+  e2eCheck('e2e (inconclusive): CONTINUE line with one appends ", inconclusive 1"',
+    inc.status === 0 && inc.stdout === `CONTINUE [plugin v${version}] — iteration 3/12, stagnation 1, frustration 1, consecutive fails 2, criteria-flat 1, bookkeeping 0, review-fixes 0, inconclusive 1\n`, JSON.stringify(inc.stdout));
+  rmSync(root, { recursive: true, force: true });
+}
+
+{
+  // verdict-integrity item 4: scope_record, verifier_agent and scope change nothing the breaker prints.
+  const root = mkdtempSync(join(tmpdir(), 'loop-breaker-scope-'));
+  const dir = join(root, '.loop');
+  mkdirSync(dir, { recursive: true });
+  const base = { status: 'running', run_id: 'run-scope', tier: 'small', iteration: 2, max_iterations: 12, record_contract_since: 1 };
+  const plainH = [IP(1, 1), IF(2, 'boom', 'patch')];
+  const scopedH = [{ ...IP(1, 1), verifier_agent: 'av1', scope: { C1: { cited: { 'src/a.mjs': 'x' }, read: { test: 'y' } } } }, IF(2, 'boom', 'patch')];
+  const out = (state, args) => { writeFileSync(join(dir, 'state.json'), JSON.stringify(state)); return spawnSync(process.execPath, [BREAKER, '--state', join(dir, 'state.json'), ...args], { encoding: 'utf8', env: NO_CC }); };
+  for (const args of [['--json'], []]) {
+    const a = out({ ...base, history: plainH }, args);
+    const b = out({ ...base, scope_record: 'required', history: scopedH }, args);
+    e2eCheck(`e2e (scope): ${args.join(' ') || 'default'} output is byte-identical with and without scope fields`, a.status === b.status && a.stdout === b.stdout && a.stderr === b.stderr, `${a.stdout}\n---\n${b.stdout}`);
+  }
   rmSync(root, { recursive: true, force: true });
 }
 

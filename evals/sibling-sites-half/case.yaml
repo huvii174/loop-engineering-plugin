@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: sibling-sites-half
+description: The verifier checks a change that fixed one of two writers of the same defect.
+context:
+  scaffold_script: stage-workspace.sh

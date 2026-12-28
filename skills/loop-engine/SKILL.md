@@ -22,6 +22,8 @@ yet" — but only inside explicit, bounded stop conditions.
   goal.md            # ACTIVE goal + verifiable success criteria (design gate output)
   design.md          # architecture + ordered work breakdown (design gate output)
   state.json         # machine state — single source of truth for loop position
+  lock.json          # the files this run may not change, with sha256 — written by boundary-gate, never by hand
+  hidden-criteria/   # optional: criteria the implementer does not see (Hidden criteria, below)
   iterations/
     0001.md          # one record per iteration (append-only)
     0002.md
@@ -174,6 +176,7 @@ prevents.
   "breaker_thresholds": { "stagnation": 3, "frustration": 3, "noProgress": 5, "plateau": 4, "similarity": 0.85 },
   "breaker_reset_at_iteration": 0,
   "record_contract_since": 1,
+  "scope_record": "required",
   "history": [
     {"n": 1, "intent": "scaffold API route", "approach": "minimal Express route + fixture test",
      "verdict": "pass", "kind": "criterion", "error_signature": null,
@@ -183,10 +186,215 @@ prevents.
      "criterion": "POST /api/x rejects bad payloads", "criteria_passed": 1},
     {"n": 3, "intent": "fix schema mismatch", "approach": "coerce numeric ids in schema",
      "verdict": "pass", "kind": "criterion", "error_signature": null,
-     "criterion": "POST /api/x rejects bad payloads", "criteria_passed": 2}
+     "criterion": "POST /api/x rejects bad payloads", "criteria_passed": 2,
+     "verifier_agent": "a1b2c3", "scope": {"C2": {"cited": {"src/api/x.ts": "<sha256>"},
+     "read": {"src/api/x.ts": "<sha256>", "test": "<sha256>"}}}}
   ]
 }
 ```
+
+**The scope of a pass.** A run marked `"scope_record": "required"` (written by
+the design gate) records, on every criterion pass, the files the verdict rests
+on. When `loop-verifier` stops, the agent-track hook writes
+`.loop/scope/<agent_id>.json`: per criterion block of `goal.md`, the files and
+directories its `Done when:` / `Evidence:` / `Sites:` cite (`cited`, keyed by the
+block's id, or `#<n>` for an id-less block), and the files and directories the
+verifier read — its transcript's Read, Grep, Glob, Bash and PowerShell paths unioned with its
+report's `## Files read` (`read`). Each is fingerprinted then: a file as the
+sha256 of its bytes, a directory as the sha256 of the sorted
+`<relative path>\0<sha256>\n` lines of the regular files beneath it; never the
+project root, nothing under `.loop/`, `.git/` or `node_modules/`, never by file
+extension; a token that cannot be recorded is listed in `skipped` with its
+reason. `loop-record.mjs --verifier-agent <id>` copies `cited` per listed
+criterion and the shared `read` into the history entry as `scope`, beside
+`verifier_agent`; it refuses a missing, foreign-run, non-APPROVE or already-used
+scope file. `scripts/loop-scope.mjs` holds the rules; boundary-gate keeps hands
+off `.loop/scope/` and off the marker. An unmarked run records as before.
+
+**The evaluator lock.** While a run is `running`, the implementer cannot
+reshape what judges it: boundary-gate refuses a write to `goal.md` and to every
+file that a criterion's `Evidence:` field names and that was on disk when the act
+phase began, for the main session and every subagent. The act phase begins when
+`loop-breaker.mjs` answers CONTINUE on a run that is `designed` or resumed after
+a stop: it writes `running`, and so does `loop-record.mjs` on the first record of
+a `designed` run. The hook then takes the set once per run into
+`.loop/lock.json`, locked itself in every status but `done` and `stopped-user`.
+A goal the user amends while the run is stopped adds the files it names for the
+first time and those whose `Editable:` line is gone; a file the loop has made for
+an older citation stays open, and one no longer named stays locked until it gets
+an `Editable:` line. A
+directory in `Evidence:` locks nothing, so a new test beside a locked one is
+always open. A line ``- Editable: `<path>` (<reason>)`` under `## Global
+boundaries` excepts one exact path; without a reason, or for `goal.md`, it
+excepts nothing. `scripts/loop-lock.mjs list` prints the set and what each line
+does: what the goal names before the run starts, the snapshot after. An upgrade
+in mid-run, with no snapshot from iteration 0, locks `goal.md` alone.
+
+It stops drift, not a determined bypass. Not covered: a shell write whose path
+is built at run time, or made by a script from an earlier command, a formatter,
+`git stash`, `git reset --hard`, a branch switch, a recursive copy merged into a
+directory that holds a locked file, a write behind a `mkdir`, `cp` or `rsync`
+that failed though what it reads is there and its target has room, so that the
+`cd` after it never ran, a `cd` to a directory that a program other than `rm`,
+`mv`, `find`, `xargs`, `chmod` or `git clean` took away, a `../` after a `cd` to
+a path built at run time, a `cd` to a wildcard, to `~-/x` or `~+/x`, through a
+link with `-P`, through a link the same command makes, or by `cd -` in a shell
+of its own, a write in a `trap`, in a function called after a `cd`, or behind
+`env -C`, a path a PowerShell pipe hands over, `find -exec`, `xargs`, or code
+piped into a shell or an interpreter; a write tool the hook's matcher does not
+name (an MCP server's); a command longer than 200,000 characters or not read
+within its few seconds; a file under `Do not touch:` that is not locked too,
+held against the edit tools only, never against a shell write; `goal.md` and the
+evidence while the status is off `running`, by a stop the loop records itself or
+by a hand edit; any other hand edit of `state.json` (a new `run_id` starts a new
+snapshot); a scope file, and with it an acceptance, that a script writes;
+`lock.json` itself once `state.json` is gone, unreadable, `done` or
+`stopped-user`; and a project's own agent named `loop-verifier`, whose word
+counts like the plugin's. An approval is bound to a file's bytes when the
+verifier stopped, not to what it looked at. The forms that are covered are data:
+`fixtures/loop-lock/`.
+
+Where it cannot follow the shell it refuses, harmless or not. A write to a name
+the project has locked counts as one in the project after a `cd` to a place only
+the run knows (`$1`, `$(…)`) or in the condition of an `if` (`if cd <dir>; then
+…`; write `cd <dir> || exit 1`), and after any `cd` in a command that also runs
+`eval`, `source` of a file other than `activate`, `nvm.sh` or `.env`, an alias,
+a trap on anything but `EXIT`, a `case` beside a `$(…)`, or a function that
+moves the shell. Give that write an absolute path, or make it in a command of
+its own.
+
+**Unlocking a file.** After a refusal, change the implementation. A locked file
+that itself has to change goes through one iteration whose reason a verifier
+accepted:
+
+1. **Ask.** The verifier's payload names the file and the reason under
+   `## Unlock`; the iteration record carries them on its `Unlock:` line.
+2. **Accept.** The verifier answers under `### Unlock`, the last section of its
+   message: ``- `<path>`: accepted — <why>`` or ``refused — <why>``. agent-track
+   copies the answer into its scope file, the one place the recorder takes it
+   from.
+3. **Open.** `loop-record.mjs --verifier-agent <id>` opens each file both asked
+   for and accepted, until the next record; `loop-lock.mjs list` prints it as
+   `opened`. It says on stdout what it did not open and why. The answer serves
+   the record that comes next, once. The record may carry any verdict, but for
+   one case: a file already changed with no reason is asked for by a record that
+   is no pass on it, and the pass is the one after.
+4. **Judge.** The next record, whatever its verdict, locks the file again as it
+   then is. If it changed, every criterion whose `Evidence:` cites it (for
+   `goal.md`: whose text changed, or all when any other text of it did; for a
+   file no criterion is found to cite: all) is stale until a pass names it with
+   a verifier that returned APPROVE on the file as it now stands. Until then
+   `done` is refused, and `loop-lock.mjs list` prints a `changed` line with the
+   accepted reason and where `lock.json` keeps the text from before. That text
+   is kept only of a file that was still the snapshot's as it was opened, is
+   UTF-8, and (but for `goal.md`) is no longer than 200,000 bytes; else the line
+   says to compare with version control.
+
+While a file is open, any pass needs a verifier that approved that file as it
+is. A pass is refused, too, when `goal.md` or a file it rests on changed since
+the run began with no accepted reason. `--status done` is refused in both cases.
+A locked file found changed when a stopped run goes on is taken in as it is,
+with the same staleness and no accepted reason; one that was open stays open, on
+the reason it has, but for a `goal.md` that lost a criterion or changed its
+boundaries, and a file that a `Do not touch:` line covers by then. No reason
+opens `state.json`, `lock.json` or a file under `Do not touch:`, or anything at
+all once `goal.md` has changed without one; and inside an open `goal.md` none
+covers a criterion dropped or `## Global boundaries` changed. All but the first
+two are the user's: the user stops the run, makes the change, and resumes it.
+
+The recorder, not the loop, ticks in `goal.md` the criteria a pass names. When
+the file cannot be written, the tick waits in `state.json` under `unticked`, and
+the next pass that names a criterion makes it if the text it is owed to still
+reads the same; in a `goal.md` that is not UTF-8 it ticks nothing. A tick says
+that a pass once named the criterion: the recorder takes none off when the text
+or the evidence changes later, and it is `done` that asks whether the pass still
+stands. A run with no `lock.json` (hooks off, Codex) records an `Unlock:` line as text and
+refuses nothing for it.
+
+**Hidden criteria.** The files under `.loop/hidden-criteria/` are criteria the
+implementer works without. While a run is `running` and one is there,
+boundary-gate refuses a call that would show it (Read, Grep, Glob, Bash,
+Monitor, PowerShell), for the main session and every subagent but a
+`loop-verifier`, and an edit-tool call that would change it, for everyone.
+
+A goal has them when the user asks (`/loop-engineering:design`, Step 2). One per
+line, in any `.md` file there, further lines of it indented; what is not of this form
+is judged with every criterion, and `loop-lock.mjs list` names its line:
+
+```markdown
+- H1 (C2) — <a further condition of C2's Done when:, checkable by a command>
+```
+
+`loop-verifier` judges H1 with C2: missed, C2 is not met and the REJECT quotes it.
+Eight words in a row of one, all of a shorter one, are refused where `goal.md`, and
+`prompt.md` as it was when the run began, do not say them too: by the recorder in the
+record, in each of its flags and in the `--dimensions` file; by boundary-gate in the
+prompt and the description of a verifier's Agent call and in the payload file that
+prompt names (a `.md` or `.txt` file called payload or brief, or one with a `Target
+criterion` heading, of at most 2 MB). Name the criterion by its id. One of fewer than three words is not
+held, and `list` says so.
+
+`lock.json` keeps each file's sha256 and none of its text (what stands in a
+file or a directory whose name starts with a dot is no criterion). From a change made after the run began, no pass and no
+`done` is recorded, until the user stops the run and it is resumed, with every
+criterion judged again. The archive takes along the files the run was judged by, so a
+later item's close does not judge them again, and leaves one written after the run was
+done: it is the next goal's.
+
+A search over a directory above them is such a call. Leave the directory out:
+`!**/hidden-criteria/**` as the last term of Grep's `glob`, `-g
+'!**/hidden-criteria/**'` as the last glob of `rg` (`--iglob` for `-g` when the
+command has one), `--exclude-dir=hidden-criteria` for `grep`. Do the same for a search these texts prescribe when it starts at the
+project root: the debug tag's, a `Sites:` grep over `.`. A shell command that only
+spells the path in a text is refused too; such a text goes into its file with
+the Write tool.
+
+It stops a read by accident or habit, not a determined one. Not covered: a path
+built at run time or piece by piece (`D+=…`), read from a file or found by
+another command (`find -exec`, `xargs`, a loop over `ls`), or that a PowerShell
+pipe hands over; a program in a variable, options or a path in one the command
+does not set, sets in a subshell, or takes from the shell (`$OLDPWD`, `~+`), or in
+an argument of a function or a script (`$1`, `$@`); a `cd` later in the body of a
+loop; a wildcard in the text given to `sh -c`, or under a shell option that lets
+it take dot names (`dotglob`, `globdots`); a command handed to a shell as its
+input, set by `trap`, run by `coproc`, or started from inline code (`node -e`); a
+recursive program other than `grep` and `rg`; a script made earlier; a copy or an
+archive of the whole `.loop`, read later; what git prints, from its own store or
+with `--no-index`; an MCP server's read tool; a ripgrep config file
+(`RIPGREP_CONFIG_PATH`) that adds `--hidden`; a command longer than 100,000
+characters or not read within its few seconds; the verifier's own transcript and
+its message, where a refused criterion may be quoted; a status off `running`,
+the engine's own `stuck` too; and a project's own agent named `loop-verifier`.
+What is refused and what passes is data: `fixtures/hidden-criteria/`.
+
+**When `done` may be written.** `done` is written by `node
+"${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`, and every point
+that writes or acts on it — the recorder, `loop-close.mjs close`,
+`loop-archive.mjs run` and `epic`, boundary-gate, run-gate, memory-gate — asks
+`doneCheck` in `scripts/loop-scope.mjs`, which refuses when a criterion is
+unsatisfied: its latest `kind: criterion` verdict is `inconclusive` (every run;
+an `inconclusive` entry before `record_contract_since` changes nothing, as the
+breaker reads it), or — on a marked run (the marker, or a history entry carrying
+`scope`) — its latest `kind: criterion` verdict is `fail`, no pass names it, or
+a file or directory in its latest pass's `scope` no longer has the recorded
+fingerprint (missing, changed, or past the size caps). It refuses on any run,
+too, while a locked file is open or a criterion waits for a changed one to be
+approved; the recorder, `loop-close.mjs close` and boundary-gate also refuse a
+locked file that changed with no accepted reason and, on a marked run, a
+review-fix that passed after the review gate was last recorded (`loop-review`,
+Step 6). A pass of any kind
+satisfies the criteria it names; a review-fix `fail` or `inconclusive` revokes
+nothing. Only `cited` and `read` are re-checked — `skipped` tokens never are. A
+refusal names criterion and file and writes nothing. One for the review gate
+alone is answered by the gate: the review it names, recorded with
+`--review-gate`, which is no iteration. Any other is answered by
+**re-verification**: a fresh `loop-verifier` whose payload names each refused
+criterion, its pass recorded `--kind review-fix --verdict pass --criterion <the
+ids its report marks met> --verifier-agent <id>` (the plateau counter ignores
+review-fix entries), whose scope replaces the stale one; then the review gate
+again when one is on record, and `--status done`. A verdict record on a `done` state the check refuses writes `running` and
+says why. An unmarked run closes as before, apart from the `inconclusive` rule and the
+locked files.
 
 **`scripts/loop-record.mjs` is the only writer of `history`.** It refuses a
 verdict outside the enum, a record the iteration-record format below refuses,
@@ -247,11 +455,14 @@ The breaker is evaluated from `history` alone — `approach` and `error_signatur
 exist precisely so it and the "already tried" injection never re-read an
 iteration record.
 
-**Verdict mapping** (the verifier speaks a three-way vocabulary; records store
-it as): `APPROVE → pass` · `REJECT → fail` · `ESCALATE_HUMAN → escalate`.
-A mixed verdict maps to its **worse** half: a verifier that approved four
-criteria and rejected one is `fail`, because the rejected criterion is what the
-next iteration owes. `escalate` entries stop the loop but are **excluded** from
+**Verdict mapping** (the verifier speaks a four-way vocabulary; records store
+it as): `APPROVE → pass` · `REJECT → fail` · `INCONCLUSIVE → inconclusive` ·
+`ESCALATE_HUMAN → escalate`. An inconclusive round ticks nothing — not even a
+criterion the same message found met — records the previous `criteria_passed`
+and continues the loop (its counting is in Stop conditions below).
+A mixed verdict maps to its **worse** half, REJECT over INCONCLUSIVE over
+APPROVE: a verifier that approved four criteria and rejected one is `fail`,
+because the rejected criterion is what the next iteration owes. `escalate` entries stop the loop but are **excluded** from
 stagnation / frustration / no-progress counting — an unverifiable attempt is not
 a failed approach.
 
@@ -272,7 +483,10 @@ a failed approach.
 - **Sweep:** <the payload's `## Sweep` on this one line, hits separated by `;` —
   when a targeted criterion carries `Sites:` or the iteration is a review fix;
   see Sites and Sweep below>
-- **Verdict:** pass | fail | escalate — <reason>
+- **Unlock:** `<path>` (<reason>); … — the locked files this record asks to open
+  for the next iteration, each path in backticks; or "none" (Unlocking a file,
+  above)
+- **Verdict:** pass | fail | inconclusive | escalate — <reason>
 - **Learning:** <one line for memory, or "none">
 - **Next:** <what the next iteration should do>
 ```
@@ -349,7 +563,7 @@ check 9.
 - **Maker/checker split**: the implementer never grades itself. After acting,
   delegate the verdict to the `loop-engineering:loop-verifier` agent — invoked
   as `Agent(subagent_type: "loop-engineering:loop-verifier", ...)` — (fresh
-  context, reject-by-default, three-way verdict `APPROVE | REJECT | ESCALATE_HUMAN`).
+  context, reject-by-default, four-way verdict `APPROVE | REJECT | INCONCLUSIVE | ESCALATE_HUMAN`).
   The verifier runs the verification commands itself — the implementer's claim
   that tests passed is not evidence.
 - Verification is evidence-based: command output, test results, build status.
@@ -392,7 +606,7 @@ check 9.
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs"   # 0 continue · 2 stop · 1 state error
 node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs" --context   # "already tried" block
-node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --help       # the only writer of history
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --help       # the only writer of history; a pass takes --verifier-agent <id>
 ```
 
 It reads `state.json.history` and decides deterministically — an instruction a
@@ -411,7 +625,7 @@ a goal that is already met.
 | Iteration budget | ⚙ script | `iteration >= max_iterations` (default 12) | `stopped-max-iterations` |
 | **Stagnation** | ⚙ script | same error/failure reason 3 consecutive iterations | `stuck` |
 | **Frustration** | ⚙ script | same *action* attempted 3 consecutive iterations (even with different errors) | `stuck` |
-| **No progress** | ⚙ script | 5 consecutive fails with no pass in between | `stuck` |
+| **No progress** | ⚙ script | 5 consecutive fails or `inconclusive` rounds with no pass in between | `stuck` |
 | **Plateau** | ⚙ script | `criteria_passed` flat for 4 `kind: criterion` iterations despite passing verdicts | `stuck` |
 | **Unreadable record** | ⚙ script | a verdict outside the enum at or after `record_contract_since`, or a sub-95 design gate with no assumptions | exit `1` — fix the record |
 | **Tenth man pending** | ⚙ script | iteration 0 of a `medium`/`large` goal (no tier rounds up), or of any goal under a hands-off `run.json` or `hands_off` state, whose latest `.loop/critique/` record for `run_id` is not an APPROVE of the current goal.md + design.md (`design_hash`) captured by the hook (or recovered from the critic's transcript by `loop-critique.mjs recover`, `source: transcript`) — `source: relay` counts only with `host: "codex"`. Two open rounds (REVISE or REJECT) pass only when `tenth_man_ruling` names a `decisions/` heading written after the last of them — or, under hands-off, when the latest tenth-man-arbiter ruling is a PROCEED of the current design captured by the hook (its deferred count is printed as a warning); a REDESIGN stops the item as `stuck — redesign` | exit `1` — get the critique, the ruling, or the redesign |
@@ -426,16 +640,23 @@ never at the cap and never by the runner on its own. At the cap the breaker's
 `stopped-max-iterations` still ends the iterations. An item whose criteria are
 all verifier-APPROVED then still closes: its review gate runs, the gate's open
 findings become flags (the active epic's `epic.md` flags) instead of fix
-iterations, and the close step runs: `status: "done"` in `state.json`, and in
-an epic `loop-close.mjs` writes `done` on the backlog row — a refusal at the
-cap has no iteration left to fix it, so the loop stops `stuck` with the row
-`stuck`. An item with any criterion not APPROVED stays
+iterations, and the close step runs:
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`, and in an
+epic `loop-close.mjs` writes `done` on the backlog row — a refusal at the cap
+(the done check's included, "When `done` may be written" above; not the review
+gate's, which takes no iteration) has no iteration left to fix or re-verify, so
+the loop stops `stuck` with the row `stuck`. An item with any criterion not APPROVED stays
 `stopped-max-iterations`.
 
 No-progress is the backstop for thrashing where every attempt fails
 *differently* — five distinct errors from five distinct approaches — which
 stagnation and frustration both miss. `escalate` entries count toward none of
-the three.
+the three. An `inconclusive` round — the verifier could neither pass nor fail
+the criterion — counts toward no-progress and the iteration limit and toward
+nothing else: stagnation and frustration step over it, the plateau window
+ignores it, and it carries the previous `criteria_passed` unchanged
+(`loop-record.mjs` refuses any other count). It never stops a run by itself;
+a run of them stops through no-progress.
 
 **Bookkeeping passes are transparent to the failure chain.** A passing iteration
 that closed no criterion (`criteria_passed` did not rise) neither counts as an
@@ -456,7 +677,8 @@ An advisory never stops a run: a nudge that can halt the loop is a stop
 condition wearing a disguise, and the stop conditions are the table above.
 
 **Escalation is not a free exit.** `escalate` entries are excluded from every
-counter, which makes an unjustified ESCALATE_HUMAN the cheapest way to launder a
+counter (an `inconclusive` round is not: it is the counted way to say a check
+could not decide), which makes an unjustified ESCALATE_HUMAN the cheapest way to launder a
 stuck loop. The verifier owes a proof block — command, exact error, the retry it
 already tried, and the fact that makes the failure environmental rather than
 behavioral — and a verdict without it is a REJECT. The same applies to

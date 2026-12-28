@@ -22,7 +22,7 @@
  * record's `Recall:` line is checked against. The log lives OUTSIDE .loop/memory/
  * so that writing it can never make the store look "touched" to memory-gate.
  *
- * Silent when: LOOP_HOOKS_OFF=1, no .loop/memory/ in cwd, the prompt is a
+ * Silent when: LOOP_HOOKS_OFF=1, no .loop/memory/ in the project, the prompt is a
  * slash command (commands own their recall), or nothing scores. Fail-open.
  *
  * Honest limitation: keyword match, not semantics. The SessionStart digest
@@ -31,8 +31,9 @@
  */
 
 import { join, relative } from 'node:path';
-import { existsSync, readdirSync, appendFileSync, writeFileSync } from 'node:fs';
-import { readStdinJson, hooksOff, readIfExists } from './lib.mjs';
+import { existsSync, readdirSync, appendFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { readStdinJson, hooksOff, projectOf, readIfExists, leave } from './lib.mjs';
 
 const MAX_ENTRIES = 5;          // loop-memory recall budget
 const MAX_INLINE = 2;           // entries whose body is inlined rather than pointed at
@@ -387,12 +388,12 @@ function render(memDir, cwd, top, kws, dismissed) {
 async function main() {
   if (hooksOff()) return 0;
   const input = await readStdinJson();
-  const cwd = input.cwd || process.cwd();
+  const cwd = projectOf(input.cwd || process.cwd());
   const prompt = (input.prompt || '').trim();
   if (!prompt || prompt.startsWith('/')) return 0;
 
   const memDir = join(cwd, '.loop', 'memory');
-  if (!existsSync(memDir)) return 0; // fast path: one stat in .loop-less projects
+  if (!existsSync(memDir)) return 0; // nothing to recall from
 
   let kws = keywords(prompt);
   if (!kws.length) return 0;
@@ -419,6 +420,8 @@ async function main() {
   return 0;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  main().then((code) => process.exit(code)).catch(() => process.exit(0));
+// By the real path: `~/.claude` may be a link.
+const isMain = () => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain()) {
+  main().then(leave).catch(() => process.exit(0));
 }

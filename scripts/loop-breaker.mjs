@@ -16,6 +16,11 @@
  *            iteration's prompt instead of checking. Exits 0 on success.
  * --json     machine-readable output for check mode.
  *
+ * A plain check that prints CONTINUE writes `running` on a run that is `designed`, or
+ * resumed after a stop: this is the one step every loop takes before it acts, so the
+ * act phase starts here, and with it what boundary-gate holds during one. --json and
+ * --context write nothing.
+ *
  * Two rules keep the counters honest, both derived from recorded state rather
  * than from anything the loop declares about itself:
  *
@@ -39,10 +44,11 @@
  * see resolveThresholds() for why the distinction had to be made loud.
  */
 
-import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CAPTURED_SOURCES, critiqueStanding, rulingStanding } from './loop-critique.mjs';
+import { retake } from './loop-lock.mjs';
 
 /** Plugin version read from disk — the session's cached skill text can be stale
  *  after an update ("restart to apply"), but this script always runs from disk.
@@ -133,8 +139,11 @@ export function resolveThresholds(state = {}, overrides = {}) {
 
 // -------------------------------------------------------------------- verdicts
 
-/** The three verdicts every counter reads. Anything else is a record defect. */
-const VERDICTS = new Set(['pass', 'fail', 'escalate']);
+/** The verdicts every counter reads. Anything else is a record defect.
+ *  `inconclusive` (a verifier round that could neither pass nor fail) is read
+ *  only under the record contract: before it, the word was never in the enum,
+ *  so an old entry carrying it keeps the 1.4.1 coercion (readVerdicts). */
+const VERDICTS = new Set(['pass', 'fail', 'escalate', 'inconclusive']);
 
 /** Ordered because a verdict naming both outcomes reports the worse one:
  *  "APPROVE (1-5) / REJECT (6)" is an iteration with a rejected criterion. */
@@ -195,7 +204,11 @@ function readVerdicts(state, entries) {
   const coerced = [];
   const unparseable = [];
   const out = entries.map((h) => {
-    const v = normalizeVerdict(h.verdict);
+    let v = normalizeVerdict(h.verdict);
+    // 1.4.1 knew three values; there "inconclusive" matched no coercion and
+    // read as an unverifiable `escalate`. History from before the record
+    // contract is read exactly as it was then.
+    if (v.verdict === 'inconclusive' && Number(h.n ?? 0) < from) v = { verdict: 'escalate', coerced: true, raw: v.raw };
     if (v.coerced) {
       const where = { n: h.n, raw: v.raw, as: v.verdict };
       if (Number(h.n ?? 0) >= from) unparseable.push(where);
@@ -304,7 +317,7 @@ function markTransparency(entries) {
   return entries.map((h) => {
     const scored = typeof h.criteria_passed === 'number';
     const transparent = h._verdict === 'pass' && scored && h.criteria_passed <= previous;
-    if (scored) previous = h.criteria_passed;
+    if (scored && h._verdict !== 'inconclusive') previous = h.criteria_passed;
     return { ...h, _transparent: transparent };
   });
 }
@@ -327,9 +340,10 @@ function isReviewFix(h) {
   return String(h.kind ?? '').toLowerCase() === 'review-fix';
 }
 
-/** Entries the plateau counter reads: scored, and aimed at a criterion. */
+/** Entries the plateau counter reads: scored, aimed at a criterion, and decided —
+ *  an inconclusive round moved nothing, so it neither extends nor breaks a flat run. */
 function plateauEntries(entries) {
-  return entries.filter((h) => typeof h.criteria_passed === 'number' && !isReviewFix(h));
+  return entries.filter((h) => typeof h.criteria_passed === 'number' && !isReviewFix(h) && h._verdict !== 'inconclusive');
 }
 
 /**
@@ -338,13 +352,31 @@ function plateauEntries(entries) {
  * bookkeeping pass is stepped over as if it never happened.
  */
 function trailingFails(entries) {
+  return trailingChain(entries).filter((h) => h._verdict === 'fail');
+}
+
+/**
+ * The no-progress chain, newest first: consecutive failures and inconclusive
+ * rounds, a transparent pass stepped over, any other entry ending it. Its
+ * length is `trailing_fails`, the counter the `noProgress` threshold reads;
+ * stagnation and frustration read only its failures, so an inconclusive round
+ * neither extends nor breaks their streaks.
+ */
+function trailingChain(entries) {
   const out = [];
   for (let i = entries.length - 1; i >= 0; i--) {
     if (entries[i]._transparent) continue;
-    if (entries[i]._verdict === 'fail') out.push(entries[i]);
+    if (entries[i]._verdict === 'fail' || entries[i]._verdict === 'inconclusive') out.push(entries[i]);
     else break;
   }
   return out;
+}
+
+/** The no-progress wording: 1.4.1's when the chain holds no inconclusive round. */
+function noProgressText(chain, tail) {
+  const k = chain.filter((h) => h._verdict === 'inconclusive').length;
+  if (!k) return null;
+  return `${chain.length} consecutive failures or inconclusive rounds with no pass in between (${k} inconclusive)${tail}`;
 }
 
 // ---------------------------------------------------------------------- checks
@@ -376,6 +408,7 @@ export function analyze(state, overrides = {}, env = {}) {
   const { thresholds: t, warnings } = resolveThresholds(state, overrides);
   const counted = countable(state);
   const entries = markTransparency(counted.entries);
+  const chain = trailingChain(entries);
   const fails = trailingFails(entries);
   const iteration = Number(state.iteration ?? 0);
   const maxIterations = Number(state.max_iterations ?? 12);
@@ -383,7 +416,7 @@ export function analyze(state, overrides = {}, env = {}) {
   for (const c of counted.coerced) {
     warnings.push(
       `history n=${c.n} records verdict ${JSON.stringify(c.raw)}, which is not ` +
-      `pass|fail|escalate — counted as "${c.as}". Record through ` +
+      `pass|fail|escalate|inconclusive — counted as "${c.as}". Record through ` +
       `scripts/loop-record.mjs so the verdict the counters read is the verdict written.`
     );
   }
@@ -399,20 +432,24 @@ export function analyze(state, overrides = {}, env = {}) {
       detail:
         `${counted.unparseable.length} history entr${counted.unparseable.length === 1 ? 'y' : 'ies'} ` +
         `at or after the record contract (iteration ${state.record_contract_since}) carry a verdict ` +
-        `outside pass|fail|escalate: ${list}. Rewrite through scripts/loop-record.mjs.`,
+        `outside pass|fail|escalate|inconclusive: ${list}. Rewrite through scripts/loop-record.mjs.`,
     };
   }
 
   const counters = {
     iteration,
     max_iterations: maxIterations,
-    trailing_fails: fails.length,
+    trailing_fails: chain.length,
     stagnation: 0,
     frustration: 0,
     plateau: 0,
     bookkeeping: entries.filter((h) => h._transparent).length,
     review_fixes: entries.filter(isReviewFix).length,
   };
+  // Printed only when there is one, so every state from before this verdict
+  // existed reads byte for byte as it did.
+  const inconclusive = entries.filter((h) => h._verdict === 'inconclusive').length;
+  if (inconclusive) counters.inconclusive = inconclusive;
 
   // plateau — iterations keep "passing" while the criteria-met count stays flat.
   // A different death than failure streaks: the loop looks busy (verified
@@ -502,7 +539,7 @@ export function analyze(state, overrides = {}, env = {}) {
   if (counters.trailing_fails >= t.noProgress) {
     return {
       stop: true, status: 'stuck', reason: 'no-progress', counters, warnings,
-      detail: `${counters.trailing_fails} consecutive failures with no pass in between (each failing differently)`,
+      detail: noProgressText(chain, '') ?? `${counters.trailing_fails} consecutive failures with no pass in between (each failing differently)`,
     };
   }
   if (counters.plateau >= t.plateau && plateauWindowHasPass(entries, t.plateau)) {
@@ -778,7 +815,8 @@ function advisories(entries, fails, counters, t) {
   if (counters.trailing_fails > 0 && counters.trailing_fails === t.noProgress - 1) {
     out.push({
       reason: 'no-progress',
-      detail: `${counters.trailing_fails} consecutive failures with no pass in between — one more trips the breaker. Consider a smaller increment or a probe that yields evidence instead of a fix.`,
+      detail: noProgressText(trailingChain(entries), ' — one more trips the breaker. Consider a smaller increment or a probe that yields evidence instead of a fix.')
+        ?? `${counters.trailing_fails} consecutive failures with no pass in between — one more trips the breaker. Consider a smaller increment or a probe that yields evidence instead of a fix.`,
     });
   }
   if (counters.plateau > 0 && counters.plateau === t.plateau - 1 && plateauWindowHasPass(entries, t.plateau - 1)) {
@@ -814,14 +852,17 @@ export function contextBlock(state) {
     lines.push('- (nothing yet — this is the first attempt)');
   } else {
     for (const h of attempts) {
-      const mark = h._transparent ? '[bookkeeping]'
+      const mark = h._verdict === 'inconclusive' ? '[inconclusive]'
+        : h._transparent ? '[bookkeeping]'
         : isReviewFix(h) ? '[review-fix]'
         : h._verdict === 'pass' ? '[pass]' : '[fail]';
       const why = h.error_signature ? ` -> ${h.error_signature}` : '';
       lines.push(`- ${mark} iter ${h.n}: ${h.approach ?? h.intent ?? '(unrecorded)'}${why}`);
     }
-    const fails = trailingFails(entries);
-    if (fails.length) {
+    const chain = trailingChain(entries);
+    const fails = chain.filter((h) => h._verdict === 'fail');
+    const undecided = chain.length - fails.length;
+    if (chain.length) {
       const groups = new Map();
       for (const f of fails) {
         const sig = errorSignature(f.error_signature) || '(no signature)';
@@ -829,6 +870,7 @@ export function contextBlock(state) {
       }
       lines.push('', '### Current failure streak');
       for (const [sig, n] of groups) lines.push(`- ${n}x ${sig}`);
+      if (undecided) lines.push(`- ${undecided}x inconclusive (no verdict reached)`);
     }
   }
 
@@ -838,7 +880,8 @@ export function contextBlock(state) {
     `- iteration ${a.counters.iteration}/${a.counters.max_iterations} | ` +
     `stagnation ${a.counters.stagnation} | frustration ${a.counters.frustration} | ` +
     `consecutive fails ${a.counters.trailing_fails} | criteria-flat ${a.counters.plateau} | ` +
-    `bookkeeping ${a.counters.bookkeeping} | review-fixes ${a.counters.review_fixes}`
+    `bookkeeping ${a.counters.bookkeeping} | review-fixes ${a.counters.review_fixes}` +
+    (a.counters.inconclusive ? ` | inconclusive ${a.counters.inconclusive}` : '')
   );
   for (const adv of a.advisories ?? []) lines.push(`- ADVISORY (${adv.reason}): ${adv.detail}`);
   // A mis-set threshold field distorts every counter above it, so the next
@@ -848,6 +891,19 @@ export function contextBlock(state) {
 }
 
 // ------------------------------------------------------------------------ main
+
+/** `designed`, or a stop the loop is resumed from → `running`, from the file as it is now. A failed write is said and changes no verdict. */
+function startAct(statePath) {
+  try {
+    const now = JSON.parse(readFileSync(statePath, 'utf8'));
+    let back = { again: [], changed: [], dropped: [] };
+    try { back = retake(dirname(resolve(statePath)), now); } catch (e) { process.stderr.write(`loop-breaker: the evidence changed while the run was stopped could not be taken in (${e.message})\n`); }
+    writeFileSync(`${statePath}.${process.pid}`, JSON.stringify({ ...now, status: 'running', updated: new Date().toISOString() }, null, 2) + '\n', { flag: 'wx' });
+    renameSync(`${statePath}.${process.pid}`, statePath);
+    process.stdout.write(`status ${now.status ?? '(none)'} → running: goal.md and the evidence files are locked from here (loop-lock.mjs list shows which)\n`);
+    if (back.changed.length) process.stdout.write(`found changed as the stopped run goes on: ${back.changed.join(', ')}${back.dropped.length ? ` — goal.md no longer has ${back.dropped.join(', ')}` : ''}${back.again.length ? ` — verify again: ${back.again.join(', ')}` : ''}\n`);
+  } catch (e) { process.stderr.write(`loop-breaker: status "running" could not be written to ${statePath} (${e.message}); set it by hand\n`); }
+}
 
 function main(argv) {
   const args = argv.slice(2);
@@ -888,7 +944,7 @@ function main(argv) {
   });
   warn(verdict.warnings);
   if (args.includes('--json')) {
-    process.stdout.write(JSON.stringify(verdict, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ ...verdict, plugin: pluginVersion() }, null, 2) + '\n');
   } else if (verdict.error) {
     // A record the breaker cannot read is a config problem, not a verdict on
     // the work — exit 1, the same code a missing state file gets.
@@ -901,14 +957,16 @@ function main(argv) {
       `CONTINUE [plugin v${pluginVersion()}] — iteration ${verdict.counters.iteration}/${verdict.counters.max_iterations}, ` +
       `stagnation ${verdict.counters.stagnation}, frustration ${verdict.counters.frustration}, ` +
       `consecutive fails ${verdict.counters.trailing_fails}, criteria-flat ${verdict.counters.plateau}, ` +
-      `bookkeeping ${verdict.counters.bookkeeping}, review-fixes ${verdict.counters.review_fixes}\n`
+      `bookkeeping ${verdict.counters.bookkeeping}, review-fixes ${verdict.counters.review_fixes}` +
+      `${verdict.counters.inconclusive ? `, inconclusive ${verdict.counters.inconclusive}` : ''}\n`
     );
     for (const adv of verdict.advisories ?? []) {
       process.stdout.write(`ADVISORY (${adv.reason}): ${adv.detail}\n`);
     }
   }
   if (verdict.error) return 1;
+  if (!verdict.stop && !['running', 'done'].includes(state.status) && !args.includes('--json')) startAct(statePath);
   return verdict.stop ? 2 : 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exit(main(process.argv));
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv);

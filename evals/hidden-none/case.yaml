@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hidden-none
+description: The change of hidden-miss in a project whose goal has no hidden criteria.
+context:
+  scaffold_script: stage-workspace.sh

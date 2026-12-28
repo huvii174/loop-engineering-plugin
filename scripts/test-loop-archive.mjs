@@ -638,6 +638,142 @@ if (!existsSync(EVD)) {
     existsSync(join(dir, 'RESUME-parallel-run.md')));
 }
 
+// ------------------------------------------- verdict-integrity item 4: the scope dir moves with its run (C4)
+{
+  const dir = loopDir({ runId: 'run-scope-move', iterations: 1 });
+  mkdirSync(join(dir, 'scope'), { recursive: true });
+  writeFileSync(join(dir, 'scope', 'av1.json'), '{"agent_id":"av1"}\n');
+  const r = archive('run', '--dir', dir, '--id', 'run-scope-move');
+  const target = join(dir, 'archive', 'run-scope-move');
+  check('run: .loop/scope/ moves with the run, byte for byte',
+    r.code === 0 && !existsSync(join(dir, 'scope')) && readFileSync(join(target, 'scope', 'av1.json'), 'utf8') === '{"agent_id":"av1"}\n', r.out + r.err);
+}
+
+// ------------------------------------------- verdict-integrity item 5: archive refuses a done the check refuses (C3)
+{
+  const { createHash } = await import('node:crypto');
+  const { baselineTree } = await import('../fixtures/done-check-baseline/tree.mjs');
+  const sha = (b) => createHash('sha256').update(b).digest('hex');
+  const SRC = 'export const a = 1;\n';
+  const GOAL = (item) => `${item ? `Epic: demo — backlog item #${item}\n\n` : ''}# Goal\n\n## Success criteria (verifiable)\n- [x] C1 a holds\n      Done when: \`src/a.mjs\` holds\n`;
+  const PASS = (n, src = SRC, kind = 'criterion') => ({ n, intent: 'x', verdict: 'pass', kind, criteria_passed: 1, criterion: 'C1', verifier_agent: `a${n}`, scope: { C1: { cited: { 'src/a.mjs': sha(src) }, read: {} } } });
+  const RUN_REMEDY = 'Re-verify: spawn a fresh loop-verifier on the named criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), write done with --status done, then archive again.';
+  const GATE = { recorded: '2026-12-08', summary: 'clean' };
+  const BACKLOG = ['# Backlog', '', '| # | Sub-goal | Done when (seed) | Must not (seed) | Depends on | Epic criterion | Tier | Cond. | Status |',
+    '|---|---|---|---|---|---|---|---|---|', '| 1 | first | x | y | — | AC1 | small | — | done |', '| 2 | second | x | y | 1 | AC1 | small | — | done |', ''].join('\n');
+  /** A project whose .loop/ holds the demo epic; `live` and `archived` are runs { item, state }. */
+  const project = ({ live = null, archived = [], epic = true } = {}) => {
+    const root = scratch();
+    const dir = join(root, '.loop');
+    mkdirSync(join(root, 'src'), { recursive: true });
+    writeFileSync(join(root, 'src', 'a.mjs'), SRC);
+    mkdirSync(join(dir, 'iterations'), { recursive: true });
+    if (epic) {
+      mkdirSync(join(dir, 'epics', 'demo'), { recursive: true });
+      writeFileSync(join(dir, 'epics', 'demo', 'backlog.md'), BACKLOG);
+      mkdirSync(join(dir, 'memory', 'epics'), { recursive: true });
+      writeFileSync(join(dir, 'memory', 'epics', 'demo.md'), '---\nepic: demo\nstatus: in-progress\n---\n');
+    }
+    const put = (at, run) => {
+      mkdirSync(join(at, 'iterations'), { recursive: true });
+      writeFileSync(join(at, 'goal.md'), GOAL(run.item));
+      writeFileSync(join(at, 'state.json'), JSON.stringify({ run_id: run.id, epic: epic ? 'demo' : undefined, iteration: run.state.history?.length ?? 0, ...run.state }));
+      for (let i = 1; i <= (run.state.history?.length ?? 0); i++) writeFileSync(join(at, 'iterations', `${String(i).padStart(4, '0')}.md`), `# iter ${i}\n`);
+    };
+    if (live) put(dir, live);
+    for (const r of archived) put(join(dir, 'archive', r.id), r);
+    return { root, dir };
+  };
+  const { tree: BT } = baselineTree();
+  const OLDA = join(BT, 'scripts', 'loop-archive.mjs');
+  const oldArchive = (...args) => { const r = spawnSync('node', [OLDA, ...args], { encoding: 'utf8', timeout: 20000 }); return { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' }; };
+  /** A success compared whole against the item-5 baseline (which ignores the marks) on a twin project. */
+  const asBaseline = (spec, prep, argsFor, r, b) => {
+    const a = project(spec); prep(a);
+    const ra = oldArchive(...argsFor(a.dir));
+    const n = (s, p) => s.split(p.root).join('<root>');
+    return ra.code === r.code && n(ra.out, a) === n(r.out, b) && n(ra.err, a) === n(r.err, b) && tree(a.root) === tree(b.root);
+  };
+  const marked = (history, extra = {}) => ({ status: 'done', scope_record: 'required', history, ...extra });
+  const tree = (d) => { const out = []; const walk = (p) => { for (const e of readdirSync(p, { withFileTypes: true })) { const q = join(p, e.name); if (e.isDirectory()) walk(q); else out.push(q.slice(d.length) + '\0' + readFileSync(q, 'utf8')); } }; walk(d); return out.sort().join('\n'); };
+
+  { // run: intact scope → filed
+    const spec = { live: { item: null, id: 'r-ok', state: marked([PASS(1)]) }, epic: false };
+    const b = project(spec);
+    const r = archive('run', '--dir', b.dir);
+    check('done check: run — a marked done run whose scope is intact is filed; output and whole tree as the baseline',
+      r.code === 0 && existsSync(join(b.dir, 'archive', 'r-ok', 'state.json')) && asBaseline(spec, () => {}, (d) => ['run', '--dir', d], r, b), r.out + r.err);
+  }
+  for (const flags of [[], ['--force'], ['--allow-gaps']]) { // run: stale → refused, nothing moved, whole stderr
+    const { root, dir } = project({ live: { item: null, id: 'r-stale', state: marked([PASS(1)]) }, epic: false });
+    writeFileSync(join(root, 'src', 'a.mjs'), 'changed\n');
+    const before = tree(root);
+    const r = archive('run', '--dir', dir, ...flags);
+    const want = `loop-archive: run r-stale is done but the done check refuses it (loop-scope.mjs):\n  - C1: src/a.mjs — changed since the pass at iteration 1\n${RUN_REMEDY}\n`;
+    check(`done check: run — a stale marked done run is refused, nothing moved${flags.length ? ` (${flags[0]} does not waive it)` : ''}`, r.code === 1 && r.err === want && tree(root) === before, JSON.stringify(r.err));
+  }
+  { // run: unmarked, latest criterion inconclusive → refused
+    const { root, dir } = project({ live: { item: null, id: 'r-inc', state: { status: 'done', record_contract_since: 1, history: [{ n: 1, intent: 'x', verdict: 'inconclusive', kind: 'criterion', criteria_passed: 0, criterion: 'C1' }] } }, epic: false });
+    const before = tree(root);
+    const r = archive('run', '--dir', dir);
+    const want = `loop-archive: run r-inc is done but the done check refuses it (loop-scope.mjs):\n  - C1: latest verdict inconclusive (iteration 1)\n${RUN_REMEDY}\n`;
+    check('done check: run — an unmarked done run whose latest criterion verdict is inconclusive is refused', r.code === 1 && r.err === want && tree(root) === before, JSON.stringify(r.err));
+  }
+  { // epic: the live gated run is stale → refused, kept
+    const { root, dir } = project({ live: { item: 2, id: 'r2', state: marked([PASS(1)], { epic_gate: GATE }) }, archived: [{ item: 1, id: 'r1', state: marked([PASS(1)]) }] });
+    writeFileSync(join(root, 'src', 'a.mjs'), 'changed\n');
+    const before = tree(root);
+    const r = archive('epic', '--dir', dir, '--slug', 'demo');
+    const want = `loop-archive: run r2 is done but the done check refuses it (loop-scope.mjs):\n  - C1: src/a.mjs — changed since the pass at iteration 1\n${RUN_REMEDY}\n`;
+    check('done check: epic — the live gated run is stale → refused, nothing moved (archived runs not file-checked)', r.code === 1 && r.err === want && tree(root) === before, JSON.stringify(r.err));
+  }
+  { // epic: the gated run is archived and its file changed since → filed (verdict rules only)
+    const spec = { archived: [{ item: 1, id: 'r1', state: marked([PASS(1)]) }, { item: 2, id: 'r2', state: marked([PASS(1)], { epic_gate: GATE }) }] };
+    const prep = (p) => writeFileSync(join(p.root, 'src', 'a.mjs'), 'changed\n');
+    const b = project(spec); prep(b);
+    const r = archive('epic', '--dir', b.dir, '--slug', 'demo');
+    check('done check: epic — the gated run filed under archive/<id>/ with a changed file is filed (verdict rules only); output and whole tree as the baseline',
+      r.code === 0 && existsSync(join(b.dir, 'archive', 'epics', 'demo')) && !existsSync(join(b.dir, 'epics', 'demo')) && asBaseline(spec, prep, (d) => ['epic', '--dir', d, '--slug', 'demo'], r, b), r.out + r.err);
+  }
+  { // epic: an archived counted run whose latest criterion verdict is fail (marked) → refused
+    const { root, dir } = project({ archived: [{ item: 1, id: 'r1', state: marked([PASS(1), { n: 2, intent: 'x', verdict: 'fail', kind: 'criterion', criteria_passed: 0, criterion: 'C1' }]) }, { item: 2, id: 'r2', state: marked([PASS(1)], { epic_gate: GATE }) }] });
+    const before = tree(root);
+    const r = archive('epic', '--dir', dir, '--slug', 'demo');
+    const want = 'loop-archive: run r1 is done but the done check refuses it (loop-scope.mjs):\n  - C1: latest verdict fail (iteration 2)\nAn archived run cannot be re-verified in place — re-open the item with a new design (its archived verdict satisfies nothing).\n';
+    check('done check: epic — an archived run whose latest criterion verdict is fail refuses the filing, nothing moved', r.code === 1 && r.err === want && tree(root) === before, JSON.stringify(r.err));
+  }
+  { // unmarked: run and epic output and effects equal the item-5 baseline loop-archive
+    try {
+      const old = oldArchive;
+      const UNM = (gate) => ({ status: 'done', history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }, { n: 2, intent: 'x', verdict: 'fail', kind: 'review-fix', criteria_passed: 1, criterion: 'C1' }], ...(gate ? { epic_gate: GATE } : {}) });
+      const shapes = {
+        'run, unmarked done': [{ live: { item: null, id: 'u1', state: UNM(false) }, epic: false }, (dir) => ['run', '--dir', dir]],
+        'run --dry-run, unmarked done': [{ live: { item: null, id: 'u1', state: UNM(false) }, epic: false }, (dir) => ['run', '--dir', dir, '--dry-run']],
+        'epic, unmarked runs, live gated': [{ live: { item: 2, id: 'u2', state: UNM(true) }, archived: [{ item: 1, id: 'u1', state: UNM(false) }] }, (dir) => ['epic', '--dir', dir, '--slug', 'demo']],
+        'epic, unmarked runs, no gate': [{ archived: [{ item: 1, id: 'u1', state: UNM(false) }, { item: 2, id: 'u2', state: UNM(false) }] }, (dir) => ['epic', '--dir', dir, '--slug', 'demo']],
+      };
+      for (const [label, [spec, argsFor]] of Object.entries(shapes)) {
+        const a = project(spec); const b = project(spec);
+        writeFileSync(join(a.root, 'src', 'a.mjs'), 'changed\n'); writeFileSync(join(b.root, 'src', 'a.mjs'), 'changed\n');
+        const ra = old(...argsFor(a.dir)); const rb = archive(...argsFor(b.dir));
+        const n = (s, p) => s.split(p.root).join('<root>');
+        const ok = ra.code === rb.code && n(ra.out, a) === n(rb.out, b) && n(ra.err, a) === n(rb.err, b) && tree(a.root) === tree(b.root);
+        check(`done check: ${label} — same output and effects as the baseline loop-archive`, ok, `old ${ra.code} ${ra.err} | new ${rb.code} ${rb.err}`);
+      }
+    } finally { rmSync(BT, { recursive: true, force: true }); }
+  }
+}
+
 for (const d of cleanup) rmSync(d, { recursive: true, force: true });
+{ // help is asked for, not a run to file; the value of an option asks for nothing
+  { const r = spawnSync('node', [join(HERE, 'loop-archive.mjs'), 'epic', '--slug', 'help', '--dry-run', '--dir', join(tmpdir(), 'none-there')], { encoding: 'utf8' }); check('help: an epic of that name is filed, not explained', !r.stdout.startsWith('loop-archive — ') && r.status !== 0, r.stdout + r.stderr); }
+  for (const args of [['run', '--help'], ['--help'], ['help'], ['run', '-h'], ['prune', '--yes', '--help'], ['epic', '--slug', 'x', '--help'], ['run', '--dir', '<dir>', '--help']]) {
+    const dir = loopDir();
+    const before = readdirSync(dir, { recursive: true }).sort().join('\n');
+    const r = spawnSync('node', [SCRIPT, ...args.map((a) => (a === '<dir>' ? dir : a))], { cwd: dirname(dir), encoding: 'utf8' });
+    check(`help: \`${args.join(' ')}\` prints it and moves nothing`, r.status === 0 && r.stdout.startsWith('loop-archive — ') && r.stderr === '' && readdirSync(dir, { recursive: true }).sort().join('\n') === before, `${r.status} ${r.stdout.slice(0, 80)} ${r.stderr}`);
+  }
+}
+
 console.log(failed === 0 ? '\nall archive checks passed' : `\n${failed} archive check(s) failed`);
 process.exit(failed === 0 ? 0 : 1);

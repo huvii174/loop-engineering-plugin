@@ -21,9 +21,10 @@ seven times; it does not replace any check.
    the argument), pre-flight is done, and execution continues at the first item
    in `order` whose backlog row is not `done` (an item whose loop is `running`
    or `designed` picks up where `state.json` says). Read it before anything.
-2. Run the breaker once (`node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs"`
-   against any live state) — both to respect an open loop and to surface the
-   `[plugin vX.Y.Z]` version check before a long autonomous stretch.
+2. Read the breaker once (`node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs"
+   --json` against any live state) — both to respect an open loop and to surface
+   the version on disk (`plugin`) before a long autonomous stretch. `--json` reads
+   only; the plain check starts the item's act phase and belongs to its loop.
 3. Read the epic rollup `.loop/memory/epics/<slug>.md` — lessons from items
    already finished bind the items still to come.
 

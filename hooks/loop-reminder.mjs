@@ -20,7 +20,7 @@
 import { join } from 'node:path';
 import { existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { readStdinJson, hooksOff, loadState, readIfExists, runStanding, memoryGitOff, gitBashOff, PLUGIN_ROOT } from './lib.mjs';
+import { readStdinJson, hooksOff, projectOf, loadState, readIfExists, runStanding, memoryGitOff, gitBashOff, PLUGIN_ROOT, leave } from './lib.mjs';
 
 const MAX_SLUGS = 8;
 
@@ -99,7 +99,7 @@ function memoryDigest(cwd) {
 async function main() {
   if (hooksOff()) return 0;
   const input = await readStdinJson();
-  const cwd = input.cwd || process.cwd();
+  const cwd = projectOf(input.cwd || process.cwd());
 
   let out = '';
   const state = loadState(cwd);
@@ -147,4 +147,4 @@ async function main() {
   return 0;
 }
 
-main().then((code) => process.exit(code)).catch(() => process.exit(0));
+main().then(leave).catch(() => process.exit(0));

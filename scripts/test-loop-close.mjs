@@ -1650,6 +1650,21 @@ const CASES = [
       return { r, ok: block.includes('| Epic criterion |') && r.stdout.includes('AC1 (also claimed by row 1)') && r.stdout.includes('## item-0/C1\n') };
     },
   },
+  // verdict-integrity item 3: an INCONCLUSIVE message never closes an item, and the
+  // refusal writes nothing — backlog, proven, rollup, epic.md and state.json all byte-identical.
+  {
+    name: 'close refuses an INCONCLUSIVE verdict, says the item stays open, and writes nothing',
+    src: DEMO, stderr: 'the verdict is INCONCLUSIVE, not APPROVE — the round could not decide, so the item stays open', code: 1,
+    go: (c) => {
+      // Every file a close could write, absent ones included: an absent file must stay absent.
+      const all = [...files(c), join(c.loop, 'epics', c.slug, 'epic.md'), join(c.loop, 'state.json')];
+      const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
+      const before = all.map(read);
+      const r = run(c, ['close', '--item', '2', '--verdict-file', verdictFrom(c, APPROVE, (t) => t.replace('## Verdict: APPROVE', '## Verdict: INCONCLUSIVE'))]);
+      const ok = before[3] !== null && all.every((f, i) => read(f) === before[i]);
+      return { r, ok };
+    },
+  },
 ];
 
 let failed = 0;
@@ -1669,6 +1684,108 @@ for (const c of CASES) {
   }
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${c.name}${detail}`);
+}
+
+// ------------------------------------------- verdict-integrity item 5: close refuses a done the check refuses (C3)
+{
+  const { createHash } = await import('node:crypto');
+  const { baselineTree } = await import('../fixtures/done-check-baseline/tree.mjs');
+  const sha = (b) => createHash('sha256').update(b).digest('hex');
+  const SRC = 'export const total = (a, b) => a + b;\n';
+  const SC = (src = SRC) => ({ C1: { cited: { 'src/total.mjs': sha(src) }, read: { 'src/total.mjs': sha(src) } } });
+  const MARKED = (extra = []) => ({ status: 'done', run_id: 'r5', scope_record: 'required', iteration: 1 + extra.length, history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1', verifier_agent: 'a1', scope: SC() }, ...extra] });
+  const stage = (state, src = SRC) => {
+    const c = copy(DEMO);
+    mkdirSync(join(c.dir, 'src'), { recursive: true });
+    writeFileSync(join(c.dir, 'src', 'total.mjs'), src);
+    if (state) writeFileSync(join(c.loop, 'state.json'), JSON.stringify(state, null, 2));
+    return c;
+  };
+  const CLOSE = ['close', '--item', '2', '--verdict-file', APPROVE];
+  const { tree: BT } = baselineTree();
+  const OLD = join(BT, 'scripts', 'loop-close.mjs');
+  const runOld = (c, args) => { try { return { code: 0, stdout: execFileSync('node', [OLD, ...args, '--dir', c.loop], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), stderr: '' }; } catch (e) { return { code: e.status ?? 1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' }; } };
+  /** Every file under a copy's root (relative path + bytes): the whole effect of a run, not one field. */
+  const treeOf = (c) => { const out = []; const walk = (p) => { for (const e of readdirSync(p, { withFileTypes: true })) { const q = join(p, e.name); if (e.isDirectory()) walk(q); else out.push(`${q.slice(c.dir.length)}\0${readFileSync(q, 'utf8')}`); } }; walk(c.dir); return out.sort().join('\n'); };
+  const pathsOut = (s, c) => s.split(c.loop).join('<loop>').split(c.dir).join('<dir>');
+  const REMEDY = 'Re-verify: spawn a fresh loop-verifier on the stale criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), write done with --status done, then close again.';
+  const RFIX = { n: 2, intent: 'fix', verdict: 'pass', kind: 'review-fix', criteria_passed: 1, criterion: 'C1', verifier_agent: 'a2', scope: SC() };
+  const I5 = [
+    { name: 'done check: a marked run whose scope is intact closes', state: MARKED(), code: 0, stderr: '' },
+    { name: 'done check: a marked run whose cited file changed is refused, naming file and criterion; nothing written', state: MARKED(), src: 'changed\n', code: 1,
+      stderr: `loop-close: refused, nothing written.\n  - the run's done is refused by the done check (loop-scope.mjs):\n  - C1: src/total.mjs — changed since the pass at iteration 1\n${REMEDY}\n` },
+    { name: 'done check: a marked run whose cited file is gone is refused', state: MARKED(), src: null, code: 1,
+      stderr: `loop-close: refused, nothing written.\n  - the run's done is refused by the done check (loop-scope.mjs):\n  - C1: src/total.mjs — missing\n${REMEDY}\n` },
+    { name: 'done check: a refreshing review-fix pass after the change closes', state: MARKED([{ n: 2, intent: 'reverify', verdict: 'pass', kind: 'review-fix', criteria_passed: 1, criterion: 'C1', verifier_agent: 'a2', scope: SC('changed\n') }]), src: 'changed\n', code: 0, stderr: '' },
+    { name: 'done check: an unmarked run whose latest criterion verdict is inconclusive is refused', state: { status: 'done', run_id: 'r5', iteration: 2, record_contract_since: 1, history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }, { n: 2, intent: 'x', verdict: 'inconclusive', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }] }, code: 1,
+      stderr: `loop-close: refused, nothing written.\n  - the run's done is refused by the done check (loop-scope.mjs):\n  - C1: latest verdict inconclusive (iteration 2)\n${REMEDY}\n` },
+    // the rule of the recorder's `--status done`, asked before the backlog says done
+    ...[
+      ['a review fix after the gate is refused, the backlog left as it is', { iteration: 1 }, 1],
+      ['a review fix after a gate with dimensions is refused', { iteration: 1, dimensions: { correctness: { result: 'r', confirmed: 0, iteration: 1, files: {}, skipped: [] } } }, 1],
+      ['the gate recorded again after the fix closes', { iteration: 2 }, 0],
+      ['no gate on record closes, as on 1.4.1', undefined, 0],
+    ].map(([name, review_gate, code]) => ({ name: `done check: ${name}`, code, state: { ...MARKED([RFIX]), status: 'running', ...(review_gate && { review_gate }) },
+      stderr: code ? `loop-close: refused, nothing written.\n  - the run's done is refused by the done check (loop-scope.mjs):\n  - *: the review fix of iteration 2 passed after the review gate was last recorded (iteration 1): ${review_gate.dimensions ? 'run again what `loop-record.mjs --review-rerun` lists and record it with --review-gate' : 'have the fix reviewed and record the gate again with --review-gate'}, then write done\nThen close again.\n` : '' })),
+    { name: 'done check: an unmarked run with a review fix after the gate closes, as on 1.4.1', state: { status: 'running', run_id: 'r5', iteration: 2, review_gate: { iteration: 1 }, history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }, { n: 2, intent: 'x', verdict: 'pass', kind: 'review-fix', criteria_passed: 1, criterion: 'C1' }] }, code: 0, stderr: '' },
+    { name: 'done check: a changed file beside a gate behind keeps the way to verify again', state: { ...MARKED([RFIX]), review_gate: { iteration: 1 } }, src: 'changed\n', code: 1,
+      stderr: `loop-close: refused, nothing written.\n  - the run's done is refused by the done check (loop-scope.mjs):\n  - C1: src/total.mjs — changed since the pass at iteration 2\n  - *: the review fix of iteration 2 passed after the review gate was last recorded (iteration 1): have the fix reviewed and record the gate again with --review-gate, then write done\n${REMEDY}\n` },
+    { name: 'done check: an unreadable state.json is refused, nothing written', raw: '{ not json', code: 1,
+      stderr: 'loop-close: refused, nothing written.\n  - <loop>/state.json is not JSON — the done check cannot read it.\n' },
+  ];
+  for (const c0 of I5) {
+    const c = stage(c0.state, c0.src === null ? SRC : (c0.src ?? SRC));
+    if (c0.src === null) rmSync(join(c.dir, 'src', 'total.mjs'));
+    if (c0.raw) writeFileSync(join(c.loop, 'state.json'), c0.raw);
+    let ok = true; let detail = '';
+    try {
+      const before = treeOf(c);
+      const r = run(c, CLOSE);
+      if (r.code !== c0.code) { ok = false; detail += ` (exit ${r.code}: ${r.stderr.slice(0, 200)})`; }
+      if (pathsOut(r.stderr, c) !== c0.stderr) { ok = false; detail += ` (stderr ${JSON.stringify(r.stderr)})`; }
+      if (c0.code === 1 && treeOf(c) !== before) { ok = false; detail += ' (a file under the project changed on a refusal)'; }
+      if (c0.code === 0) {
+        // A success is compared whole against the item-5 baseline loop-close (which ignores the marks) on a twin copy:
+        // exit, stdout, stderr and every file under the project.
+        const twin = stage(c0.state, c0.src ?? SRC);
+        try {
+          const ro = runOld(twin, CLOSE);
+          if (ro.code !== 0 || pathsOut(ro.stdout, twin) !== pathsOut(r.stdout, c) || ro.stderr !== r.stderr) { ok = false; detail += ` (output differs from the baseline: ${JSON.stringify(r.stdout.slice(0, 120))})`; }
+          if (treeOf(twin) !== treeOf(c)) { ok = false; detail += ' (files differ from the baseline close)'; }
+        } finally { rmSync(twin.dir, { recursive: true, force: true }); }
+      }
+    } catch (e) { ok = false; detail = ` (threw: ${e.message})`; }
+    finally { rmSync(c.dir, { recursive: true, force: true }); }
+    if (!ok) failed++;
+    CASES.push({ name: c0.name });
+    console.log(`${ok ? 'ok  ' : 'FAIL'}  ${c0.name}${detail}`);
+  }
+  // Unmarked runs close exactly as the item-5 baseline loop-close does: stdout, stderr, exit and the three files.
+  try {
+    const states = {
+      'no state.json': null,
+      'unmarked done, passes': { status: 'done', run_id: 'r5', iteration: 1, history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }] },
+      'unmarked done, last criterion fail': { status: 'done', run_id: 'r5', iteration: 2, history: [{ n: 1, intent: 'x', verdict: 'pass', kind: 'criterion', criteria_passed: 1, criterion: 'C1' }, { n: 2, intent: 'x', verdict: 'fail', kind: 'criterion', criteria_passed: 0, criterion: 'C1' }] },
+    };
+    for (const [label, state] of Object.entries(states)) {
+      for (const args of [CLOSE, ['close', '--item', '2', '--verdict-file', REJECT], ['plan', '--item', '2']]) {
+        const a = stage(state); const b = stage(state);
+        let ok = false; let detail = '';
+        try {
+          const ra = (() => { try { return { code: 0, stdout: execFileSync('node', [OLD, ...args, '--dir', a.loop], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }), stderr: '' }; } catch (e) { return { code: e.status ?? 1, stdout: e.stdout ?? '', stderr: e.stderr ?? '' }; } })();
+          const rb = run(b, args);
+          const norm = (s, c) => s.split(c.loop).join('<loop>').split(c.dir).join('<dir>');
+          ok = ra.code === rb.code && norm(ra.stdout, a) === norm(rb.stdout, b) && norm(ra.stderr, a) === norm(rb.stderr, b)
+            && treeOf(a) === treeOf(b);
+          if (!ok) detail = ` (old ${ra.code} ${JSON.stringify(ra.stderr.slice(0, 120))} | new ${rb.code} ${JSON.stringify(rb.stderr.slice(0, 120))})`;
+        } finally { rmSync(a.dir, { recursive: true, force: true }); rmSync(b.dir, { recursive: true, force: true }); }
+        const name = `done check: ${label} × ${args[0]}${args.includes(REJECT) ? ' (REJECT verdict)' : ''} — same output and every file as the baseline loop-close`;
+        if (!ok) failed++;
+        CASES.push({ name });
+        console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}${detail}`);
+      }
+    }
+  } finally { rmSync(BT, { recursive: true, force: true }); }
 }
 
 if (!existsSync(SCRIPT)) { console.log('FAIL  loop-close.mjs is missing'); failed++; }

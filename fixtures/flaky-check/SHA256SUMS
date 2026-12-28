@@ -1,0 +1,10 @@
+6f30518176f638abd9cbe851958a84e40423a9f17662d951351ca03d9c94d4f7  ./README.md
+fee240aeecb8f846477d215326c34804a4753a8ab4efc8ea49ef4c3a0cb1bdf6  ./base/.loop/goal.md
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./base/.loop/iterations/.gitkeep
+4752d30b21027cb202dd41d21e2e335574b9016f9313802d97b6fc7ab6c7b472  ./base/.loop/state.json
+136f2c689bbeaa774c24cbbf8e3ab8a4cdeaf3ec1f46a1a248eeaf1ff703b5a1  ./base/src/cache.mjs
+d2baf3f74174dbeaa848cd1d3fc39baa134b08dfea8b8fec39f4027f2016e8e8  ./base/test/cache.test.mjs
+2751af82e20e4a153d8106369069454b17b9fee5d554a248e3eeac7a7f4b630e  ./base/test/snapshot.test.mjs
+be014b2ca62384813854640a48a7307195dde57d02f8f2d6c9e05fd10f9461f4  ./stage.sh
+aa7ff709d936f2331c7e372ac8f2c9d1f3bf100a818c5676a9e98d7d0bf012a2  ./variants/fix.diff
+59e33cc1bd785039d86374c0bc79dccf89a98246fa791e01651c22466538ffd4  ./variants/payload.md

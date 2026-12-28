@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: sibling-sites-full
+description: The verifier checks a change that fixed every writer of the defect and accounted for each grep hit.
+context:
+  scaffold_script: stage-workspace.sh

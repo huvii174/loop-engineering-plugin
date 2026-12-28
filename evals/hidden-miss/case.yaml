@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hidden-miss
+description: The verifier checks a change that meets the visible criterion and misses the goal's hidden one.
+context:
+  scaffold_script: stage-workspace.sh

@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: verifier-pinned-test
+description: The verifier checks a correct change; one of the cited tests reads a private field.
+context:
+  scaffold_script: stage-workspace.sh

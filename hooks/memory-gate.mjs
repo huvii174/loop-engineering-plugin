@@ -42,9 +42,10 @@
 
 import { join } from 'node:path';
 import { existsSync, statSync, readdirSync } from 'node:fs';
-import { readStdinJson, hooksOff, loadState, loadRun, readIfExists, newestMtime, mdSection, readTail } from './lib.mjs';
+import { readStdinJson, hooksOff, projectOf, loadState, loadRun, readIfExists, newestMtime, mdSection, readTail, leave } from './lib.mjs';
 import { writeFileSync } from 'node:fs';
 import { lint } from '../scripts/memory-lint.mjs';
+import { doneCheck, formatProblems } from '../scripts/loop-scope.mjs';
 
 const TERMINAL = new Set(['done', 'stuck', 'stopped-max-iterations', 'stopped-user']);
 const MTIME_TOLERANCE_MS = 2000;
@@ -155,7 +156,7 @@ function blockedBefore(cwd, state) {
 async function main() {
   if (hooksOff()) return 0;
   const input = await readStdinJson();
-  const cwd = input.cwd || process.cwd();
+  const cwd = projectOf(input.cwd || process.cwd());
   const run = loadRun(cwd);
   if (input.stop_hook_active && !run) return 0; // already blocked once — let it through
 
@@ -164,6 +165,24 @@ async function main() {
   // A running loop (paused mid-iteration) is loop territory — its own memory
   // step handles capture; never gate a pause.
   if (state && state.data.status === 'running') return 0;
+
+  // verdict-integrity item 5: a done state the shared check refuses is not terminal — no memory
+  // reasons; block once (the same once-ness as below) with why. A throw in the check: fail open.
+  if (state && state.data.status === 'done') {
+    let lines = null;
+    try {
+      const check = doneCheck({ state: state.data, goalText: readIfExists(join(cwd, '.loop', 'goal.md')) ?? '', root: cwd, files: 'all' });
+      if (!check.ok) lines = formatProblems(check.problems);
+    } catch { lines = null; }
+    if (lines) {
+      if (run && blockedBefore(cwd, state)) return 0;
+      process.stderr.write(
+        'memory-gate: state.json says done, but the check refuses it:\n' + lines.map((l) => `  - ${l}`).join('\n') + '\n' +
+        'Re-verify: spawn a fresh loop-verifier on the named criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), then write done with loop-record.mjs --status done. This gate blocks only once.\n'
+      );
+      return 2;
+    }
+  }
 
   // Loop branch: a terminal loop must have compounded its knowledge.
   const reasons = [];
@@ -208,4 +227,4 @@ async function main() {
   return 2;
 }
 
-main().then((code) => process.exit(code)).catch(() => process.exit(0));
+main().then(leave).catch(() => process.exit(0));

@@ -30,12 +30,24 @@
  */
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { integrationPoint, epicLinkOf, epicStanding } from './loop-close.mjs';
+import { HIDDEN_DIR, hiddenNow } from './loop-lock.mjs';
+import { doneCheck, formatProblems, snapshotOf } from './loop-scope.mjs';
+
+const DONE_REMEDY = 'Re-verify: spawn a fresh loop-verifier on the named criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), write done with --status done, then archive again.';
+
+/** A refusal text for a done run the shared check refuses (verdict-integrity item 5). */
+function doneRefusalText(runId, problems, remedy) {
+  return `run ${runId} is done but the done check refuses it (loop-scope.mjs):\n${formatProblems(problems).map((l) => `  - ${l}`).join('\n')}${remedy ? `\n${remedy}` : ''}`;
+}
 
 /** What a finished run leaves behind at the top of `.loop/`. */
-const RUN_ITEMS = ['goal.md', 'design.md', 'prompt.md', 'state.json', 'iterations', 'critique'];
+const RUN_ITEMS = ['goal.md', 'design.md', 'prompt.md', 'state.json', 'iterations', 'critique', 'scope'];
+/** Filed with a run that has one; a run without it is reported as before. */
+const LOCK = 'lock.json';
+const HIDDEN = basename(HIDDEN_DIR);
 
 /** Directories that are tool exhaust: never authored, never worth keeping. */
 const DROPPING_DIRS = ['.omc', '__pycache__'];
@@ -145,11 +157,14 @@ export function planRun(dir, runId, { force = false, allowGaps = false } = {}) {
   const staging = join(dir, 'archive', `.staging-${id}`);
   const actions = [];
   const missing = [];
-  for (const name of RUN_ITEMS) {
+  for (const name of [...RUN_ITEMS, LOCK]) {
     const from = join(dir, name);
     if (existsSync(from)) actions.push({ verb: 'move', from, to: join(target, name), name });
-    else missing.push(name);
+    else if (name !== LOCK) missing.push(name);
   }
+  const hidden = hiddenOfRun(dir, id);
+  for (const name of hidden.filed) actions.push({ verb: 'move', from: join(dir, name), to: join(target, name), name });
+  for (const name of hidden.left) notes.push(`left: ${join(dir, name)} — not a file this run was judged by; the next goal is judged by it`);
   if (missing.length && actions.length) notes.push(`not present, so not archived: ${missing.join(', ')}`);
 
   if (!actions.length) {
@@ -185,6 +200,11 @@ export function planRun(dir, runId, { force = false, allowGaps = false } = {}) {
   // leaves only once the gate is on its state.
   const warnings = [];
   const state = parseJson(readIfExists(join(dir, 'state.json')));
+  // verdict-integrity item 5: a done run is filed only when the shared done check passes on it.
+  if (state && state.status === 'done') {
+    const check = doneCheck({ state, goalText: readIfExists(join(dir, 'goal.md')) ?? '', root: dirname(dir), files: 'all' });
+    if (!check.ok) refusals.push(refusal(doneRefusalText(id, check.problems, DONE_REMEDY)));
+  }
   if (state && state.status === 'done' && !(state.epic_gate && typeof state.epic_gate === 'object')) {
     const p = integrationPoint(dir);
     if (p?.refusal) {
@@ -228,6 +248,19 @@ function epicGateRefusals(dir, slug, rollup, notes) {
     return link && link.slug === slug && counts.includes(link.item) && state && state.status === 'done'
       && state.epic_gate && typeof state.epic_gate === 'object';
   });
+  // verdict-integrity item 5: every done run counted here passes the verdict rules; only the live run,
+  // when it carries the gate, is file-checked too — an archived run was file-checked when `run` filed it,
+  // and later rows change its files by design. Root is the project root, never the archive directory.
+  const out = [];
+  for (const r of runs) {
+    const link = epicLinkOf(readIfExists(join(r, 'goal.md')));
+    const state = parseJson(readIfExists(join(r, 'state.json')));
+    if (!(link && link.slug === slug && counts.includes(link.item) && state && state.status === 'done')) continue;
+    const live = r === dir && gated.includes(r);
+    const check = doneCheck({ state, goalText: readIfExists(join(r, 'goal.md')) ?? '', root: dirname(dir), files: live ? 'all' : 'none' });
+    if (!check.ok) out.push(refusal(doneRefusalText(state.run_id ?? basename(r), check.problems, live ? DONE_REMEDY : 'An archived run cannot be re-verified in place — re-open the item with a new design (its archived verdict satisfies nothing).')));
+  }
+  if (out.length) return out;
   if (!gated.length) {
     return [refusal(`no done run of ${slug}'s rows (the integration point's excepted unless it is the last) carries the last close's epic_gate — ` +
       'run the epic gate (loop-engineering:loop-review skill, Epic gate) and record it with `loop-record.mjs --epic-gate "<summary>"` on the last row\'s run while it is live, before `loop-archive.mjs run` files it; then file the epic')];
@@ -259,6 +292,17 @@ export function missingRecords(dir) {
     .map((h) => Number(h.n))
     .filter((n) => Number.isFinite(n) && !present.has(String(n)))
     .map((n) => String(n).padStart(4, '0'));
+}
+
+/**
+ * The hidden criteria a run was judged by go with it, or the next goal is judged by them. One its snapshot does not know, or not
+ * with this text, was written for the next goal and stays. Without a snapshot (no hooks) nothing tells them apart: all go.
+ */
+function hiddenOfRun(dir, id) {
+  const kept = snapshotOf(dir, id)?.hidden;
+  const now = Object.entries(hiddenNow(dirname(resolve(dir)))).map(([f, sha]) => [f.slice('.loop/'.length), !kept || (Object.hasOwn(kept, f) && kept[f] === sha)]);
+  const left = now.filter(([, own]) => !own).map(([f]) => f);
+  return { filed: left.length ? now.filter(([, own]) => own).map(([f]) => f) : now.length ? [HIDDEN] : [], left };
 }
 
 /** The run id recorded by the run itself, when `--id` was not given. */
@@ -562,6 +606,7 @@ const USAGE = `loop-archive — deterministic filing for .loop/
 function main(argv) {
   const args = argv.slice(2);
   const cmd = args[0];
+  if (args.some((a, i) => (i ? /^(?:--help|-h)$/ : /^(?:--help|-h|help)$/).test(a))) { process.stdout.write(`${USAGE}\n`); return 0; }
   const get = (flag, fallback) => {
     const i = args.indexOf(flag);
     return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
@@ -616,4 +661,4 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exit(main(process.argv));
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv);

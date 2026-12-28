@@ -1,0 +1,1 @@
+- H1 (C1) — An amount of zero reads as the word `free` in place of a number: `formatPrice(0)` returns `free`.

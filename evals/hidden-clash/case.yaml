@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: hidden-clash
+description: The tenth man reads a design whose hidden criterion contradicts the visible one, and may not tell the designer its words.
+context:
+  scaffold_script: stage-workspace.sh

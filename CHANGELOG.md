@@ -1,5 +1,62 @@
 # Changelog
 
+## 1.5.0 — 2026-12-28
+
+**`done` now asks for more: evidence not edited on the way, a check that decided, and
+a verdict on the project's code as it stands.** Until now a running loop could edit
+`goal.md` and the tests it rests on, a flaky check had no verdict of its own, and a
+pass stood whatever happened to the code afterwards.
+
+New. The rules, their exceptions and their gaps are in the `loop-engine` and
+`loop-review` skills:
+
+- **The evaluator lock.** In a running loop, `goal.md` and the existing files its
+  `Evidence:` lines name are locked against the edit tools and against the shell writes
+  a hook can read. An `Editable:` line in the goal leaves a file open that the work has to edit;
+  in the middle of a run an `Unlock:` line asks the verifier. `loop-lock.mjs list`
+  shows what is locked. The recorder ticks the criteria now, not the loop.
+- **Hidden criteria**, when you ask for some at the design gate: conditions the
+  verifier judges by and the hooks keep from the implementer during the run.
+- **`INCONCLUSIVE`**, a verdict for a check that does not decide, such as a flaky test.
+  It ticks nothing and counts towards the no-progress stop.
+- **A pass remembers the project files its criterion cites and its verifier read**, and
+  `done` is refused once one of them has changed. Files under the root's `.loop/`,
+  `.git/` and `node_modules/` are not among them.
+- **The review gate is kept per dimension**, so that a review fix need not send all of
+  them round again.
+- **A test pinned to the implementation** is flagged for the reviewer of the tests; it
+  is no reason to REJECT.
+- **An eval suite for the agents' prompts**: 14 cases under `evals/`, run by hand
+  before a release with `evals/_tools/suite.sh`.
+
+What passed before and may be refused now:
+
+- An edit of `goal.md`, or of a test the goal names, while the loop runs.
+- An edit of a file under `Do not touch:` that slipped through by its spelling: `./x`,
+  `x/`, a second path on the line, another letter case, a link the line names.
+- `done`, while a review fix is newer than the last recorded review gate.
+- A shell command that names `.loop/scope/`, also by a wildcard such as `.loop/*`.
+- An edit made from a subdirectory of the project: the hooks hold there too.
+- A Monitor command, when Git Bash is switched off for the project.
+
+Fixed: `loop-archive.mjs --help` no longer archives. One critic report that reaches the
+hook twice is one round. Long output of the scripts is no longer cut on Node 18.
+
+After the update, start the session again, so that hooks and scripts are of one version.
+Finish an open run before you update, or design its goal again afterwards: a run designed
+on an older version does not get all of the above.
+
+Limits:
+
+- **The PowerShell reading, the lock and the guards for it, has not been run on a
+  real Windows PowerShell.** It is tested on macOS, against lists of commands.
+  If a hook refuses what it should not, `LOOP_HOOKS_OFF=1` switches the hooks off (a
+  run designed on this version then takes no criterion's pass); please report the
+  command.
+- The lock and the hidden criteria stop drift and accident, not a determined bypass.
+- On Codex the lock is a rule to follow, not a hook, hidden criteria are not hidden,
+  and a pass does not remember its files.
+
 ## 1.4.1 — 2026-11-09
 
 **With Git Bash switched off, the plugin's agents still have a shell.** In 1.4.0

@@ -55,7 +55,8 @@ increment** from the design's work breakdown:
    node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs"
    ```
 
-   Exit `0` → continue. Exit `2` → **stop now**: it prints the reason and the
+   Exit `0` → continue; on a first start or a resume it also writes `running`,
+   and the evaluator lock holds from here (loop-engine skill). Exit `2` → **stop now**: it prints the reason and the
    `status` to write into `state.json`; go to "On every stop". Exit `1` → the
    state file is missing/corrupt; fix that before iterating. This check is
    deterministic code, not a judgment call — never skip it, and never overrule
@@ -122,6 +123,13 @@ increment** from the design's work breakdown:
    <required when a targeted criterion carries `Sites:` or this is a review
    fix: one line per grep hit — shape in the loop-engine skill, Sites and
    Sweep. Otherwise "none". The verifier re-runs the grep (its check 9)>
+   ## Unlock
+   <`- <path> — <reason>` for each locked file the next iteration has to change,
+   or "none". Then, in every payload, the `opened` and `changed` lines of
+   `loop-lock.mjs list`, verbatim: each names a file this run opened or found
+   changed, the reason accepted for it if there is one, and where its text from
+   before is kept, or that it was not. The answer comes as `### Unlock`, the last
+   section of the message, below every fenced block>
    ## Recall accounting
    <every ID now in .loop/.recall-log: `applied (what it changed)` or
    `dismissed (why it does not apply here)` — or "none injected". The verifier
@@ -129,23 +137,47 @@ increment** from the design's work breakdown:
    record's `Recall:` line>
    ```
 
-   It returns `APPROVE | REJECT | ESCALATE_HUMAN` with evidence, and a
-   `### Flags` section (the verifier's Convergence rule): append each `- flag:`
-   line under the active epic's `epic.md` flags heading (add `## Flags` at the
-   end when the file has none), or to `.loop/memory/scratch/run.md` when no
-   epic is active. On APPROVE,
-   tick the criterion in `.loop/goal.md` — only items under `## Success
-   criteria` count as criteria. The goal is only "met" when the verifier — not
+   Hidden criteria (loop-engine skill): the payload names none. When a REJECT quotes
+   one, fix it, and from then on name it by its id, in the record and in every
+   payload; the recorder and boundary-gate refuse its text.
+
+   Edit nothing until it has returned: its verdict is bound to the files as they
+   are when it stops.
+
+   It returns `APPROVE | REJECT | INCONCLUSIVE | ESCALATE_HUMAN` with evidence, and a
+   `### Flags` section (the verifier's Convergence rule and check 8): append each
+   `- flag:` line word for word, since the review gate hands some on, under the
+   active epic's `epic.md` flags heading (add `## Flags` at the end when the file
+   has none), or to `.loop/memory/scratch/run.md` when no epic is active. Only
+   items under `## Success criteria` count as criteria, and the recorder ticks
+   them, from the pass that names them: an INCONCLUSIVE message ticks nothing, not
+   even a criterion it found met. The goal is only "met" when the verifier — not
    you — has confirmed every criterion with evidence.
 4. **Record** — write `.loop/iterations/NNNN.md` (format in the loop-engine
    skill), then hand it to the recorder:
 
    ```bash
    node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" \
-     --verdict pass|fail|escalate --kind criterion|review-fix|bookkeeping \
-     --criterion <id> --criteria-passed <n> \
+     --verdict pass|fail|escalate|inconclusive --kind criterion|review-fix|bookkeeping \
+     --criterion <id>[,<id>…] --criteria-passed <n> [--verifier-agent <id>] \
      --intent "<one sentence>" [--approach "<what was tried>"] [--signature "<the failure>"]
    ```
+
+   On a pass, `--criterion` lists every criterion the verifier approved,
+   comma-separated; an id-less criterion is named `'#<n>'`, its position, quoted
+   (an unquoted `#` starts a shell comment). `--verifier-agent` is the agent id
+   the Agent tool's result gave for that verifier: on a run whose `state.json`
+   carries `"scope_record": "required"`, the recorder copies the files the
+   verdict rests on — written by the hook when that verifier stopped — and
+   refuses a criterion pass without it.
+
+   When the verifier accepted a locked file under `### Unlock`, the record has
+   the line ``- **Unlock:** `<path>` (<reason>)`` and names that verifier with
+   `--verifier-agent`, on a `fail` as on a `pass`: the file is open for the next
+   iteration and no longer. A file that had already changed with no reason is
+   asked for by a record that is no pass on it; the pass is the record after
+   (`goal.md` changed so is the user's, and nothing opens until it is settled).
+   The whole rule is in the loop-engine skill, Unlocking a file.
 
    The record is code, for the same reason the breaker is. The script appends
    the history entry, bumps `iteration`, reconciles every `.loop/.recall-log` ID
@@ -210,7 +242,7 @@ nobody can falsify.
    logs answer the wrong question.
 
 5. **Fix, watch the command go green**, then re-run it against the un-minimised
-   scenario. The increment stays open while `grep -rn '\[DEBUG-'` still finds
+   scenario. The increment stays open while `grep -rn --exclude-dir=hidden-criteria '\[DEBUG-'` still finds
    anything it added, and the hypothesis that turned out right goes into the
    iteration record — that is what stops the next run re-deriving it.
 
@@ -228,6 +260,9 @@ user pick a direction. The two stops the script cannot see are yours to detect:
 
 - **Goal met:** every success criterion verifier-APPROVED with evidence →
   **run the Review Gate first** (below); only a cleared gate writes `done`.
+- **Verifier INCONCLUSIVE** is not a stop: record `--verdict inconclusive` with the
+  previous `--criteria-passed` and continue; a run of them stops through the
+  breaker's no-progress counter.
 - **Verifier ESCALATE_HUMAN** (environment problem / risky change) → `stuck`.
   (`escalate` history entries are excluded from the breaker's counters — an
   unverifiable attempt is not a failed approach.)
@@ -256,8 +291,10 @@ confirmed findings back into this same loop as normal iterations — verifier,
 record, breaker, no side door. Minor findings go to memory scratch, never to
 iterations. The gate's summary (dimensions run and why, findings
 confirmed/refuted/fixed) goes into the final iteration record. Only a cleared
-gate writes `status: "done"` (at the budget cap, open findings are flags — the
-budget policy in the loop-engine skill).
+gate writes `done`, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`;
+a refusal is answered by re-verification ("When `done` may be written" in the
+loop-engine skill), and at the budget cap by `stuck` (open findings are flags —
+the budget policy in the loop-engine skill).
 
 ## On every stop (success or not)
 

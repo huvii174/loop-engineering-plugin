@@ -1,0 +1,1 @@
+- H1 (C1) — A refund, an amount below zero, carries its minus sign in front of the dollar sign: `formatPrice(-350)` returns `-$3.50`.

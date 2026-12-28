@@ -25,3 +25,6 @@ evd/
 # and remembering not to do that is not a fix.
 scripts/statusline-probe.mjs
 scripts/statusline-simple.mjs
+
+# claude plugin eval output
+evals/results/

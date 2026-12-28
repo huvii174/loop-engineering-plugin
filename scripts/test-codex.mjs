@@ -193,6 +193,7 @@ try {
     for (const [name, args] of [
       ['loop-record', ['--help']], ['loop-close', ['--help']],
       ['loop-archive', ['hygiene', '--dry-run']],
+      ['loop-lock', ['--help']],
       ['memory-lint', ['--json']], ['migrate-memory', ['--dry-run']],
     ]) {
       if (name === 'migrate-memory') {

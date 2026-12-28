@@ -89,6 +89,21 @@ Attack, in order of iteration-burn:
    the design against each one. A design that brings an excluded direction
    back under another name is a `blocker` finding — quote the excluded item and
    the `design.md` line that resurrects it.
+10. **The evaluator lock.** Run `node
+   "${CLAUDE_PLUGIN_ROOT}/scripts/loop-lock.mjs" list --dir <absolute .loop path>`
+   and hold its lines against the goal and the work
+   breakdown (the rule: the loop-engine skill, The evaluator lock). Findings: an
+   `editable` file whose reason would let the implementer weaken what judges it;
+   a `locked` file the work breakdown has to edit; a check, test or data file a
+   criterion rests on that reads `open`; an `absent` path that the work breakdown
+   does not create; any `no reason`, `no effect` or `unread` line.
+11. **Hidden criteria** (form, and what is held: the loop-engine skill, Hidden
+   criteria). When attack 10's `list` prints a `hidden` line, read each file it
+   names. Findings: a hidden criterion that does not follow from
+   `prompt.md`, contradicts a visible criterion or a `Must not:`, or that a
+   verifier could not run; any `no effect` or `shown` line. The designer reads
+   your report and works without that text: name each by its id and say what is
+   wrong with it without its words.
 
 ## Severity
 

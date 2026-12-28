@@ -26,7 +26,7 @@
  *     payload's `last_assistant_message` is only the closing text, if any. The
  *     PostToolUse hook on that tool records `tool_input.message` and leaves a
  *     `<agent_id>.critique` marker beside the running-file, so the stop that
- *     follows records nothing a second time.
+ *     follows records nothing a second time; a further stop finds the report on record.
  *   - Otherwise the report is the critic's final text: `last_assistant_message`
  *     on SubagentStop, or, when that is absent, the last assistant text of the
  *     agent transcript. A `SubagentHandback` tool_use found in the transcript
@@ -39,17 +39,26 @@
  * When this hook does not run at all (on Windows a Git Bash that fails to
  * start), `loop-critique.mjs recover` records the report from the same
  * transcript afterwards, as `source: transcript`.
+ *
+ * On a loop-verifier's stop it also writes the verdict's scope,
+ * `.loop/scope/<agent_id>.json` (scripts/loop-scope.mjs): the files each
+ * criterion cites and the files the verifier read, fingerprinted now, under the
+ * project the verifier judged — the `## Project root` of its payload when that
+ * directory holds a `.loop/state.json`, else this session's project.
+ * `loop-record.mjs --verifier-agent` copies it into the history entry. A throw
+ * here is swallowed: the critique and running-file paths never depend on it.
  */
 
 import { mkdirSync, writeFileSync, unlinkSync, rmdirSync, existsSync, readFileSync } from 'node:fs';
 import { basename, isAbsolute, join } from 'node:path';
-import { readStdinJson, hooksOff, isPlainId } from './lib.mjs';
-import { HANDBACK_TOOL, isArbiter, isPlanCritic, loopDirOf, recordCritique, recordRuling, transcriptReport } from '../scripts/loop-critique.mjs';
+import { readStdinJson, hooksOff, projectOf, isPlainId, leave } from './lib.mjs';
+import { HANDBACK_TOOL, isArbiter, isPlanCritic, loopDirOf, onRecord, recordCritique, recordRuling, transcriptReport } from '../scripts/loop-critique.mjs';
+import { buildScope, isVerifier, payloadRoot, readTranscript, SCOPE_DIR, scopeFile } from '../scripts/loop-scope.mjs';
 
 /**
  * The two agents whose report this hook records, and how: the critic's as a
  * round (`r<N>.md`), the arbiter's as a ruling (`a<N>.md`, plus the epic
- * ledger copy under this session's cwd). Null for every other agent.
+ * ledger copy in this session's project). Null for every other agent.
  */
 function recorderFor(type) {
   if (isPlanCritic(type)) return { kind: 'critique', write: (target, text, agent) => recordCritique(target, text, { source: 'hook', agentId: agent }) };
@@ -61,20 +70,61 @@ export { transcriptReport };
 
 /**
  * Record `text` with `recorder`, in the `.loop/` its `Loop:` line names or this
- * session's. A ruling's epic ledger copy always lands under this session's cwd
+ * session's. A ruling's epic ledger copy always lands in this session's project
  * — the dispatching tree when the arbiter judged a worktree slice.
  */
 function recordVerdict(cwd, text, agent, recorder) {
   const named = loopDirOf(text);
   const target = named && isAbsolute(named) && basename(named) === '.loop' && existsSync(join(named, 'state.json'))
     ? named : join(cwd, '.loop');
-  try { return recorder.write(target, text, agent, cwd); } catch { return { error: 'threw' }; }
+  try {
+    const file = onRecord(target, text, agent);
+    return file ? { file } : recorder.write(target, text, agent, cwd);
+  } catch { return { error: 'threw' }; }
+}
+
+/**
+ * Write a stopping verifier's scope under the project it judged. Returns the
+ * file written, or null when there is no run to write into.
+ */
+function writeScope(input, cwd) {
+  const agent = input.agent_id;
+  if (!isPlainId(agent)) return null;
+  let entries = null;
+  try { entries = readTranscript(input.agent_transcript_path); } catch { entries = null; }
+  const named = entries ? payloadRoot(entries) : null;
+  const root = named && isAbsolute(named) && existsSync(join(named, '.loop', 'state.json')) ? named
+    : existsSync(join(cwd, '.loop', 'state.json')) ? cwd : null;
+  if (!root) return null;
+  const loop = join(root, '.loop');
+  let runId = null;
+  let iteration = null;
+  try { ({ run_id: runId = null, iteration = null } = JSON.parse(readFileSync(join(loop, 'state.json'), 'utf8'))); } catch { /* unreadable state */ }
+  let goalText = '';
+  try { goalText = readFileSync(join(loop, 'goal.md'), 'utf8'); } catch { /* no goal */ }
+  const tr = input.agent_transcript_path ? transcriptReport(input.agent_transcript_path) : { handback: '', closing: '' };
+  const report = tr.handback || input.last_assistant_message || tr.closing || '';
+  const scope = buildScope({ root, entries, report, agentId: agent, runId, iteration, goalText });
+  mkdirSync(join(loop, SCOPE_DIR), { recursive: true });
+  const file = scopeFile(loop, agent);
+  writeFileSync(file, JSON.stringify(scope, null, 2) + '\n');
+  return file;
 }
 
 async function main() {
   if (hooksOff()) return;
   const input = await readStdinJson();
-  const cwd = input.cwd || process.cwd();
+  const cwd = projectOf(input.cwd || process.cwd());
+  try { track(input, cwd); } catch { /* fail open: a failed running-file step must not cost the scope */ }
+  // The scope comes last: a slow fingerprint the hook timeout cuts short must not
+  // leave the running-file (and with it run-gate's silence) or a critique unrecorded.
+  if (input.hook_event_name === 'SubagentStop' && isVerifier(input.agent_type)) {
+    try { writeScope(input, cwd); } catch { /* fail open: the scope is never worth a blocked stop */ }
+  }
+}
+
+/** The running-file and the critic/arbiter records — unchanged by the scope step. */
+function track(input, cwd) {
   if (!existsSync(join(cwd, '.loop'))) return;
   const session = input.session_id;
   const agent = input.agent_id;
@@ -108,4 +158,4 @@ async function main() {
   }
 }
 
-main().catch(() => {}).finally(() => process.exit(0));
+main().catch(() => {}).finally(() => leave(0));

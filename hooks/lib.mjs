@@ -4,13 +4,17 @@
  * Hook design contract (README "Hooks" section):
  * - deterministic checks only — stat/mtime/glob/string match; no model, no network
  * - fail-open: any unexpected error means exit 0, never a blocked user
- * - fast path: a project without .loop/ costs one stat() and exits 0
+ * - fast path: a project without .loop/ costs a stat() for each directory above the session's and exits 0
+ * - one project: the payload's `cwd` follows the session's `cd`, so a hook looks for its project through `projectOf(cwd)`: `cwd` with a
+ *   `.loop/` of its own, else the nearest directory above with `.loop/state.json`, else `cwd`. Where a path of a call starts is `cwd` still
  * - bypass: LOOP_HOOKS_OFF=1 disables every gate
  */
 
 import { readFileSync, statSync, readdirSync, existsSync, openSync, readSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readText } from '../scripts/loop-scope.mjs';
+import { loopRoot } from '../scripts/loop-lock.mjs';
 
 export async function readStdinJson() {
   let raw = '';
@@ -22,6 +26,11 @@ export async function readStdinJson() {
 /** A hook-payload id that is safe as one path segment: letters, digits, `_`, `-` — never `.`, `/` or empty. */
 export function isPlainId(s) {
   return typeof s === 'string' && /^[A-Za-z0-9_-]+$/.test(s);
+}
+
+/** The project a session in `cwd` works on: `cwd` with a `.loop/` of its own, else the nearest directory above whose loop has a state, else `cwd`. */
+export function projectOf(cwd) {
+  return existsSync(join(cwd, '.loop')) ? cwd : loopRoot(cwd) ?? cwd;
 }
 
 export function hooksOff() {
@@ -38,7 +47,7 @@ export function memoryGitOff(cwd) {
   const env = process.env.LOOP_MEMORY_GIT;
   if (env === 'off' || env === '0') return true;
   try {
-    const cfg = JSON.parse(readFileSync(join(cwd, '.loop', 'config.json'), 'utf8'));
+    const cfg = JSON.parse(readText(join(cwd, '.loop', 'config.json'), 20 * 1024 * 1024));
     return cfg?.memory?.git === false;
   } catch { return false; }
 }
@@ -55,7 +64,7 @@ export function gitBashOff(cwd) {
   const env = process.env.LOOP_GIT_BASH;
   if (env === 'off' || env === '0') return true;
   try {
-    const cfg = JSON.parse(readFileSync(join(cwd, '.loop', 'config.json'), 'utf8'));
+    const cfg = JSON.parse(readText(join(cwd, '.loop', 'config.json'), 20 * 1024 * 1024));
     return cfg?.shell?.gitBash === false;
   } catch { return false; }
 }
@@ -66,12 +75,12 @@ export const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export function loadState(cwd) {
   const p = join(cwd, '.loop', 'state.json');
   if (!existsSync(p)) return null;
-  try { return { path: p, mtime: statSync(p).mtimeMs, data: JSON.parse(readFileSync(p, 'utf8')) }; }
+  try { return { path: p, mtime: statSync(p).mtimeMs, data: JSON.parse(readText(p, 20 * 1024 * 1024)) }; }
   catch { return null; }
 }
 
-export function readIfExists(p) {
-  try { return readFileSync(p, 'utf8'); } catch { return null; }
+export function readIfExists(p, max) {
+  try { return readText(p, max); } catch { return null; }
 }
 
 /**
@@ -111,20 +120,7 @@ export function readTail(p, maxBytes) {
   } catch { return null; }
 }
 
-/** Minimal glob → RegExp: supports **, *, ? on forward-slash paths. */
-export function globToRegex(glob) {
-  let re = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
-    if (c === '*') {
-      if (glob[i + 1] === '*') { re += '.*'; i++; if (glob[i + 1] === '/') i++; }
-      else re += '[^/]*';
-    } else if (c === '?') re += '[^/]';
-    else if ('.+^${}()|[]\\/'.includes(c)) re += '\\' + c;
-    else re += c;
-  }
-  return new RegExp('^' + re + '$');
-}
+export { globMatches } from '../scripts/loop-scope.mjs';
 
 /** Extract a `## <heading>` section's body from markdown (up to the next ## or EOF). */
 export function mdSection(text, heading) {
@@ -166,7 +162,7 @@ export function loadRun(cwd) {
   const p = join(cwd, '.loop', 'run.json');
   if (!existsSync(p)) return null;
   try {
-    const data = JSON.parse(readFileSync(p, 'utf8'));
+    const data = JSON.parse(readText(p));
     if (!data || typeof data.epic !== 'string' || !SLUG.test(data.epic.trim())) return null;
     const ids = (v) => (Array.isArray(v) ? v.map(rowId).filter((n) => n !== null) : []);
     return { path: p, data: { ...data, epic: data.epic.trim(), order: ids(data.order), human_gates: ids(data.human_gates) } };
@@ -257,3 +253,6 @@ export function runStanding(cwd) {
 
   return { run, order, done, next, loop };
 }
+
+/** Ends the hook with `code` once what it wrote is out: `process.exit` alone drops what a pipe has not taken yet. */
+export const leave = (code) => process.stdout.write('', () => process.stderr.write('', () => process.exit(code)));

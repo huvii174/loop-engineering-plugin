@@ -33,7 +33,9 @@
 
 import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { addGate, doneCheck, formatProblems, snapshotOf } from './loop-scope.mjs';
+import { addChanged } from './loop-lock.mjs';
 
 /** The flags loop-close takes; anything else, a flag given twice, or a value-taking flag with no value refuses. */
 const FLAGS = { item: 'value', dir: 'value', 'verdict-file': 'value', 'agent-id': 'value', 'findings-file': 'value', help: 'bool' };
@@ -591,6 +593,7 @@ function checkVerdict(text, list, file) {
   const verdicts = [...text.matchAll(/^\s*#+\s*Verdict:\s*\**\s*([A-Za-z_]+)/gm)].map((m) => m[1]);
   if (!verdicts.length) refuse('the verdict file has no `## Verdict:` line — pass the verifier\'s final message verbatim.');
   if (verdicts.length > 1) refuse(`the verdict file has ${verdicts.length} \`## Verdict:\` lines (${verdicts.join(', ')}) — pass exactly one verifier message.`);
+  if (verdicts[0] === 'INCONCLUSIVE') refuse('the verdict is INCONCLUSIVE, not APPROVE — the round could not decide, so the item stays open: an inconclusive message meets no criterion. Record it as `inconclusive` and run the check again once it can decide.');
   if (verdicts[0] !== 'APPROVE') refuse(`the verdict is ${verdicts[0]}, not APPROVE — the item is not closed; the rejected criteria are the next iteration.`);
   const { state, stray, open } = marks(text, list, file);
   const notMet = list.filter((e) => state.get(e.id)?.startsWith('not met')).map((e) => `${e.id} ${state.get(e.id)}`);
@@ -747,6 +750,21 @@ function main(argv) {
     const verdict = readIfExists(args['verdict-file']);
     if (verdict === null) refuse(`cannot read the verdict file ${args['verdict-file']}.`);
     checkVerdict(verdict, ctx.list, args['verdict-file']);
+    // verdict-integrity item 5: the live run (load() has bound its goal.md to this item) must pass the
+    // shared done check — a stale or unsatisfied verdict cannot close, whatever the close verifier said.
+    const liveState = readIfExists(join(dir, 'state.json'));
+    if (liveState !== null) {
+      let state = null;
+      try { state = JSON.parse(liveState); } catch { refuse(`${join(dir, 'state.json')} is not JSON — the done check cannot read it.`); }
+      const goalText = readIfExists(join(dir, 'goal.md')) ?? '';
+      const check = doneCheck({ state, goalText, root: dirname(resolve(dir)), files: 'all' });
+      addChanged(check, snapshotOf(dir, state?.run_id), dirname(resolve(dir)), goalText); // before the backlog says done, not after
+      addGate(check, state);
+      if (!check.ok) {
+        refuse(`the run's done is refused by the done check (loop-scope.mjs):\n${formatProblems(check.problems).map((l) => `  - ${l}`).join('\n')}\n` +
+          (check.problems.every((p) => p.gate) ? 'Then close again.' : 'Re-verify: spawn a fresh loop-verifier on the stale criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), write done with --status done, then close again.'));
+      }
+    }
 
     const rollupPath = join(dir, 'memory', 'epics', `${ctx.slug}.md`);
     const rollup = readIfExists(rollupPath);
@@ -854,4 +872,4 @@ function epicStanding(dir, slug) {
 export { readBacklog, readGoal, readProven, readEpicACs, readRollup, marks, integrationPoint, epicLinkOf, epicStanding };
 
 // Node already gives the main module's real path; argv[1] keeps the symlink (`/var` → `/private/var`), and a literal compare would skip main and exit 0 having done nothing.
-if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exit(main(process.argv));
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) process.exitCode = main(process.argv);

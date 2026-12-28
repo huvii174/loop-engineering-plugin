@@ -1,0 +1,11 @@
+--- a/src/cache.mjs
++++ b/src/cache.mjs
+@@ -8,7 +8,7 @@
+     get(key) {
+       const entry = entries.get(key);
+       if (!entry) return undefined;
+-      if (now() - entry.at > ttl) {
++      if (now() - entry.at >= ttl) {
+         entries.delete(key);
+         return undefined;
+       }
