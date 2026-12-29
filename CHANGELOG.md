@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 — 2026-12-29
 
 **The verifier no longer waves through a defect because no file shows it yet.** Until
 now an input that had to be built was a flag, however ordinary: the verifier could
@@ -41,8 +41,21 @@ open to it.
 What you do differently: a loop that one of these limits stopped waits for the line you
 type, no longer for an answer in the chat. The same goes for a change of `goal.md` at a
 stop: `open-goal` first. A run in progress is held from the next breaker check that lets
-it go on. On Codex these are rules without a lock. What is not covered is in the
-`loop-engine` skill, Held limits.
+it go on. On Codex these are rules without a lock.
+
+After the update, start the session again, so that hooks and scripts are of one version.
+
+Limits:
+
+- The held limits stop drift and accident, not a determined bypass. What is not covered
+  is in the `loop-engine` skill, Held limits. Not named there: the command wrapped in
+  `cmd /c "…"` or in PowerShell's `iex "…"` is not refused to the agent.
+- **None of this has been run on a real Windows machine**; its command forms are tested
+  on macOS. A Git Bash write to a path with backslashes in double quotes, such as
+  `"C:\p\.loop\goal.md"`, may not be seen; that gap is older than this version.
+- After `open-goal`, run the breaker before anything is recorded. A record made first
+  uses the opening up, and you have to accept the same edit once more.
+- The `FOLLOWS` line leaves out letters outside ASCII: `run-sửa-lỗi` reads `run-sa-li`.
 
 ## 1.5.0 — 2026-12-28
 

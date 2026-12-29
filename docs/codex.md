@@ -97,7 +97,7 @@ server's `skills/list` to check every registered skill. Tested with Codex CLI
 
 The archive is `dist/loop-engineering-codex-<version>.zip`, containing one
 `loop-engineering/` directory with the Codex manifest, adapters, shared
-procedures, attribution notices, license, and six runtime helpers. It excludes
+procedures, attribution notices, license, and the runtime helpers. It excludes
 `.env`, local configuration, dogfood state, evidence, fixtures, tests, and Claude
 hooks. Building requires the `zip` CLI; choose another destination with
 `--output-dir /absolute/output/path`.
