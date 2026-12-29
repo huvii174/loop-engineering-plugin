@@ -18,6 +18,32 @@ What passed before and may be refused now: a change that holds on every file of 
 project and breaks on what its users do next. The close of an epic item judges the
 criteria of earlier items again, so a flag from before can hold it up.
 
+**The loop can no longer move its own limits.** Until now the numbers that stop a loop
+stood in a file the loop writes: it could raise `max_iterations`, loosen a threshold,
+reset the breaker or drop entries from the history, and a stopped run's `goal.md` was
+open to it.
+
+- From a run's first iteration on, those values are held: `max_iterations`, the
+  breaker's thresholds and reset, the iteration count, the history, the run's id, and
+  `goal.md` through every stop. In an epic run the item cap ("run 3 items") is held
+  too, and once it is spent no new item gets a first iteration.
+- `boundary-gate` refuses the agent's edits and shell writes of them. One changed in
+  another way stops the run as `limits-changed`, with what was held and what was found;
+  `goal.md`, as the run goes on after a stop.
+- You change one with the new `scripts/loop-limits.mjs`, typed with a leading `!` or in
+  a terminal. A loop that one of them stopped prints the line; the hook refuses it to
+  the agent.
+- While a run is held, the hook refuses an edit or a command of the agent's that
+  switches off the hooks or this plugin in Claude Code's settings.
+- A new run says when it follows one that ended unfinished: `FOLLOWS <run> — stuck,
+  12/12 iterations`.
+
+What you do differently: a loop that one of these limits stopped waits for the line you
+type, no longer for an answer in the chat. The same goes for a change of `goal.md` at a
+stop: `open-goal` first. A run in progress is held from the next breaker check that lets
+it go on. On Codex these are rules without a lock. What is not covered is in the
+`loop-engine` skill, Held limits.
+
 ## 1.5.0 — 2026-12-28
 
 **`done` now asks for more: evidence not edited on the way, a check that decided, and

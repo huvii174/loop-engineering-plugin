@@ -33,8 +33,10 @@ import { runInNewContext } from 'node:vm';
 
 export const SCOPE_DIR = 'scope';
 export const SCOPE_MARKER = 'scope_record';
+/** A run on Codex outside Claude Code, where the plugin has no hook: nothing that rests on one is asked of it. */
+export const onCodexAlone = (state, env = process.env) => state?.host === 'codex' && env.CLAUDECODE !== '1' && !env.CLAUDE_PLUGIN_ROOT;
 /** Whether each pass of a run has to bring its scope: it says so, or one did already. On Codex no hook writes a scope, so what the state template says asks for nothing there. */
-export const isMarked = (state, env = process.env) => (state?.[SCOPE_MARKER] === 'required' && !(state.host === 'codex' && env.CLAUDECODE !== '1' && !env.CLAUDE_PLUGIN_ROOT)) || (Array.isArray(state?.history) && state.history.some((h) => h && typeof h === 'object' && h.scope));
+export const isMarked = (state, env = process.env) => (state?.[SCOPE_MARKER] === 'required' && !onCodexAlone(state, env)) || (Array.isArray(state?.history) && state.history.some((h) => h && typeof h === 'object' && h.scope));
 export const MAX_FILES = 5000;
 export const MAX_BYTES = 50 * 1024 * 1024;
 export const BUDGET_MS = 20_000;

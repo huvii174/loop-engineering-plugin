@@ -28,21 +28,24 @@ contract first: `Skill(skill: "loop-engineering:loop-engine")`.
    with a reason.
 3. Behavior by `state.json.status`:
    - `designed` or `running` → proceed (resume from the last iteration record).
-   - `stopped-max-iterations` → require a new max passed as the command
-     argument; refuse otherwise. Who may raise it, and how often, is the budget
-     policy in the loop-engine skill.
-   - `stuck` → ask the user what changed since the breaker fired; on their
-     answer, set `breaker_reset_at_iteration` to the current `iteration` in
-     `state.json` (this is how the breaker's counters are reset) and proceed.
-     Record their answer as the reset's reason in the next iteration record — a
-     reset with no named change is how a stuck loop launders itself and starts
-     the same three failures over.
+   - `stopped-max-iterations` → the user raises the budget or the run stays
+     stopped: run the breaker and show them the line it prints, with the number
+     passed as the command argument filled in when there is one (loop-engine
+     skill, Held limits; how often is its budget policy).
+   - `stuck` → ask the user what changed since the run stopped, then run the
+     breaker. It lets the run go on, names what to fix first (exit `1`, step 0),
+     or prints the line that answers its stop: show them that line, with their
+     answer as the reason, and proceed once they have typed it. Record their
+     answer in the next iteration record, as the reset's reason too — a reset
+     with no named change is how a stuck loop launders itself and starts the
+     same three failures over.
    - `done` → refuse; point at `/loop-engineering:design` for a new goal.
    - `stopped-user` → confirm the user wants to resume, then proceed.
-4. If the command was invoked with a number argument, write it to
-   `state.json.max_iterations` before iteration 1 — the argument must survive a
-   crash. Otherwise use the stored value; if absent, 12. A later raise follows
-   the budget policy in the loop-engine skill.
+4. If the command was invoked with a number argument on a `designed` run, write
+   it to `state.json.max_iterations` before the first breaker check — the
+   argument must survive a crash. Otherwise use the stored value; if absent, 12.
+   From the first check that answers CONTINUE the number is held, and a later
+   raise is the user's to type (Held limits).
 
 ## The loop
 
@@ -56,9 +59,14 @@ increment** from the design's work breakdown:
    ```
 
    Exit `0` → continue; on a first start or a resume it also writes `running`,
-   and the evaluator lock holds from here (loop-engine skill). Exit `2` → **stop now**: it prints the reason and the
-   `status` to write into `state.json`; go to "On every stop". Exit `1` → the
-   state file is missing/corrupt; fix that before iterating. This check is
+   and the evaluator lock and the held limits hold from here (loop-engine
+   skill). Exit `2` → **stop now**: it prints the reason and the `status` to
+   write into `state.json` with the Edit tool; go to "On every stop"
+   (`cap-spent`: write nothing and leave the row, no item began; show the user
+   the line and report). When it prints a line for the user to type, show them
+   that line, its angle brackets filled in. Exit `1` → fix what it names before
+   iterating: a record, a critique, or a state file that is missing/corrupt, on
+   a held run with the line for the user that it prints. This check is
    deterministic code, not a judgment call — never skip it, and never overrule
    an exit `2`.
 
@@ -69,6 +77,11 @@ increment** from the design's work breakdown:
    text into the iteration's context and its `Injected:` line. An advisory read
    and ignored becomes a `stuck` next iteration, and the loop will have earned
    it.
+
+   A `FOLLOWS <run> — …` line on the first check that holds a run says that the
+   run before it ended unfinished, and after how many iterations. A new run
+   starts with a new budget, so **tell the user that line before the next
+   iteration**, and put it on the next record's `Injected:` line.
 
    The breaker also prints `[plugin vX.Y.Z]` read **from disk**. If features
    this command text describes are missing from your session (a skill or agent
@@ -185,7 +198,8 @@ increment** from the design's work breakdown:
    means nothing was written and stderr says what to fix — a verdict outside the
    enum, a missing `Evidence:` line, an unaccounted recall ID, a `Sweep:` line a
    review fix or a `Sites:` criterion owes, an `iteration` that disagrees with
-   `history`. The full list lives in the loop-engine skill's record format.
+   `history`, a held value that was changed. The full list lives in the
+   loop-engine skill's record format and its Held limits.
 
    Two arguments carry the whole weight. **`--verdict`** is what every counter
    reads: a verifier that approved four criteria and rejected one is `fail`, and
@@ -253,10 +267,11 @@ stagnation, frustration, no-progress, and plateau (criteria-met count flat
 despite passing verdicts; requires `criteria_passed` recorded each iteration) —
 and its exit `2` is final: no further iteration runs (at max-iterations, the
 budget policy in the loop-engine skill says when a met item still closes).
-When it fires `stuck`, **diagnose before asking**:
-present 2–3 competing hypotheses for why the loop is stuck, each with evidence
-for/against from the iteration records, plus a recommended probe — then let the
-user pick a direction. The two stops the script cannot see are yours to detect:
+When it fires `stuck`, **diagnose before asking** (`limits-changed` needs no
+diagnosis: show the user what it prints): present 2–3 competing hypotheses for
+why the loop is stuck, each with evidence for/against from the iteration
+records, plus a recommended probe — then let the user pick a direction. The two
+stops the script cannot see are yours to detect:
 
 - **Goal met:** every success criterion verifier-APPROVED with evidence →
   **run the Review Gate first** (below); only a cleared gate writes `done`.
@@ -272,29 +287,30 @@ Thresholds live in `state.json` under an optional `breaker_thresholds` object
 (`stagnation`, `frustration`, `noProgress`, `plateau`, `similarity`); defaults
 3/3/5/4/0.85. It holds thresholds, never counters — non-positive values are
 refused for the defaults with a warning.
-When a `stuck` loop is resumed after the user explains what changed, set
-`breaker_reset_at_iteration` to the current `iteration` — the breaker then
-ignores everything before it instead of tripping again immediately.
+Once the user has reset the breaker of a `stuck` loop (Preconditions, 3), its
+failure and plateau counters start after that iteration, and it does not trip
+again at once; the budget goes on counting.
 
 A failing verification is NOT a stop condition — it is the input to the next
 iteration.
 
 ## Review Gate — between "criteria met" and `done`
 
-When the last criterion passes, load
-`Skill(skill: "loop-engineering:loop-review")` and run it: select dimensions by
-its selection table — the skill owns which dimensions run at which tier and
-trigger, and a summary restated here is how the two drifted once already — then
-fan the reviewers out **in parallel with fresh
-context**, refute blocker/major findings before believing them, and feed
-confirmed findings back into this same loop as normal iterations — verifier,
-record, breaker, no side door. Minor findings go to memory scratch, never to
-iterations. The gate's summary (dimensions run and why, findings
-confirmed/refuted/fixed) goes into the final iteration record. Only a cleared
-gate writes `done`, with `node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`;
-a refusal is answered by re-verification ("When `done` may be written" in the
-loop-engine skill), and at the budget cap by `stuck` (open findings are flags —
-the budget policy in the loop-engine skill).
+When the last criterion passes, load `Skill(skill:
+"loop-engineering:loop-review")` and run it: select dimensions by its selection
+table — the skill owns which dimensions run at which tier and trigger, and a
+summary restated here is how the two drifted once already — then fan the
+reviewers out **in parallel with fresh context**, refute blocker/major findings
+before believing them, and feed confirmed findings back into this same loop as
+normal iterations — verifier, record, breaker, no side door. Minor findings go
+to memory scratch, never to iterations. The gate's summary (dimensions run and
+why, findings confirmed/refuted/fixed) goes into the final iteration record.
+Only a cleared gate writes `done`, with `node
+"${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`; a refusal is
+answered as "When `done` may be written" in the loop-engine skill says: by
+re-verification, but for one of the review gate alone or a `limits-changed`; at
+the budget cap by `stuck` (open findings are flags — the budget policy in the
+loop-engine skill).
 
 ## On every stop (success or not)
 
@@ -322,20 +338,22 @@ the budget policy in the loop-engine skill).
    `proven.md`, and the verdict onto its rollup row; when it also names the
    item as the epic's integration point, the epic gate runs now
    (`loop-engineering:loop-review` skill, Epic gate). Exit `1` wrote nothing:
-   the refusal is the next `review-fix` iteration of this goal; with no
-   iteration left, the budget policy in the loop-engine skill decides. Only
+   the refusal is the next `review-fix` iteration of this goal (a
+   `limits-changed` is the user's to answer: show them the line it prints); with
+   no iteration left, the budget policy in the loop-engine skill decides. Only
    `close` writes `done`; the model writes `stuck` or back to `pending` on the
    row when the loop ends another way, and never ticks an AC in `epic.md`.
-   Then append this sub-goal's row
-   to `.loop/memory/epics/<slug>.md` — including **what it taught** and the
-   **slice verdict** (`well-sliced` / `too coarse` / `too fine` /
-   `wrong boundary`). That verdict is the only feedback `epic-planner` ever gets;
-   skipping it breaks epic-level compounding. Then, with `.loop/run.json`
-   present, the runner continues to the next pending item itself (its design
-   gate is the next action, not a hand-back); otherwise name that item for
-   `/loop-engineering:design "<sub-goal>"` — or, if this closed the last item:
-   run the epic gate (`loop-engineering:loop-review` skill, Epic gate; an
-   integration row it appends runs before anything below), then write the **Epic retro** (Step 4 of the memory command), report the epic's
+   Then append this sub-goal's row to `.loop/memory/epics/<slug>.md` — including
+   **what it taught** and the **slice verdict** (`well-sliced` / `too coarse` /
+   `too fine` / `wrong boundary`). That verdict is the only feedback
+   `epic-planner` ever gets; skipping it breaks epic-level compounding. Then,
+   with `.loop/run.json` present and its cap not spent, the runner continues to
+   the next pending item itself (its design gate is the next action, not a
+   hand-back); otherwise name that item for `/loop-engineering:design
+   "<sub-goal>"` — or, if this closed the last item: run the epic gate
+   (`loop-engineering:loop-review` skill, Epic gate; an integration row it
+   appends runs before anything below, once the cap allows one), then write the
+   **Epic retro** (Step 4 of the memory command), report the epic's
    acceptance-criteria status, **promote any still-binding decision** from
    `.loop/memory/decisions/<slug>/` into `decisions/durable.md` keeping its ID
    (move its `_index.md` line into the durable group too), then **archive the

@@ -15,6 +15,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readText } from '../scripts/loop-scope.mjs';
 import { loopRoot } from '../scripts/loop-lock.mjs';
+import { capStanding, parseBacklog, rowId } from '../scripts/loop-limits.mjs';
+
+export { parseBacklog };
 
 export async function readStdinJson() {
   let raw = '';
@@ -75,7 +78,10 @@ export const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export function loadState(cwd) {
   const p = join(cwd, '.loop', 'state.json');
   if (!existsSync(p)) return null;
-  try { return { path: p, mtime: statSync(p).mtimeMs, data: JSON.parse(readText(p, 20 * 1024 * 1024)) }; }
+  try {
+    const data = JSON.parse(readText(p, 20 * 1024 * 1024));
+    return data !== null && typeof data === 'object' ? { path: p, mtime: statSync(p).mtimeMs, data } : null;
+  }
   catch { return null; }
 }
 
@@ -132,24 +138,6 @@ export function mdSection(text, heading) {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
-/** A whole number from model-written JSON or a table cell: "2" and 2 are the same; null when it is not one. */
-function wholeNumber(v) {
-  const n = typeof v === 'number' ? v : Number.parseInt(String(v ?? ''), 10);
-  return Number.isInteger(n) ? n : null;
-}
-
-/** A backlog row id — `0` is a row (an epic's baseline item), so ids are ≥ 0. */
-function rowId(v) {
-  const n = wholeNumber(v);
-  return n !== null && n >= 0 ? n : null;
-}
-
-/** A positive count (run.json `budget`): 0 or less means no budget. */
-function itemId(v) {
-  const n = wholeNumber(v);
-  return n !== null && n > 0 ? n : null;
-}
-
 const SLUG = /^[a-z0-9][a-z0-9._-]*$/i;
 
 /**
@@ -167,52 +155,6 @@ export function loadRun(cwd) {
     const ids = (v) => (Array.isArray(v) ? v.map(rowId).filter((n) => n !== null) : []);
     return { path: p, data: { ...data, epic: data.epic.trim(), order: ids(data.order), human_gates: ids(data.human_gates) } };
   } catch { return null; }
-}
-
-/**
- * Rows of the FIRST backlog table in the text: `{ id, title, status }` (id ≥ 0 —
- * row `0` is a row), status being the leading word of the Status cell, lowercased,
- * once `` ` * _ `` are gone ("**done**", "Done (…)", "done." read `done`;
- * "✅ done" and "[x] done" do not — the rule loop-close.mjs applies, D-eci-026). The cell is model-written
- * prose ("designed (pre-compiled, awaiting sub-goal 1)"), and the loop's close
- * step writes its leading word — `done`, `stuck`, `pending` — so the leading
- * word is the contract and the rest is commentary. Fenced blocks are skipped,
- * the table ends at its first non-table line, and a duplicate id keeps its
- * first row — a later table cannot rewrite the backlog.
- */
-export function parseBacklog(text) {
-  if (!text) return null;
-  const rows = [];
-  const seen = new Set();
-  let cols = null;
-  let fence = false;
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (/^(```|~~~)/.test(line)) { fence = !fence; continue; }
-    if (fence) continue;
-    if (!line.startsWith('|')) { if (cols) break; continue; }
-    const cells = line.slice(1, line.endsWith('|') ? -1 : undefined)
-      .split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim());
-    if (!cols) {
-      const lower = cells.map((c) => c.toLowerCase());
-      const id = lower.indexOf('#');
-      const status = lower.indexOf('status');
-      if (id === -1 || status === -1) continue;
-      const title = lower.findIndex((c) => /sub-?goal|item|title/.test(c));
-      cols = { id, status, title: title === -1 ? id + 1 : title };
-      continue;
-    }
-    if (/^:?-+:?$/.test(cells[0] ?? '')) continue; // the |---| rule
-    const id = rowId(cells[cols.id]);
-    if (id === null || seen.has(id)) continue;
-    seen.add(id);
-    // The leading word once `` ` * _ `` are gone — the same rule as loop-close.mjs's isDone (D-eci-026):
-    // `✅ done`, `[x] done` and `~~x~~ done` do not open with `done`, so they are not done.
-    const statusCell = (cells[cols.status] ?? '').replace(/[`*_]/g, '').trim();
-    const status = (statusCell.split(/[\s(,;:/.!]+/)[0] || 'pending').toLowerCase();
-    rows.push({ id, title: cells[cols.title] ?? '', status });
-  }
-  return cols ? rows : null;
 }
 
 const RUN_TERMINAL_NOT_DONE = new Set(['stuck', 'stopped-max-iterations', 'stopped-user']);
@@ -244,9 +186,7 @@ export function runStanding(cwd) {
   const pending = order.filter((id) => byId.get(id).status !== 'done');
   if (!pending.length) return null;
 
-  const budget = itemId(run.data.budget);
-  const doneAtStart = Number.isInteger(run.data.done_at_start) ? run.data.done_at_start : 0;
-  if (budget !== null && done.length - doneAtStart >= budget) return null;
+  if (capStanding(join(cwd, '.loop'), run.data.epic)?.spent) return null;
 
   const next = byId.get(pending[0]);
   if (run.data.human_gates.includes(next.id)) return null;

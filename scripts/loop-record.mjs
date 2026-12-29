@@ -51,6 +51,7 @@ import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { criterionBlocks as goalBlocks, criterionKeys, criterionList, criterionName, currentPrint, doneCheck, formatProblems, addGate, ID_PATTERN, isMarked, LINES, Scope, scopeFile, snapshotOf } from './loop-scope.mjs';
+import { capText, changedText, followsText, hold, LIMITS_MARKER, limitsChanged, limitsOf, pastCap, readState, recordedGoal, saveState, wayBack } from './loop-limits.mjs';
 import { addChanged, keepLock, openWords, repeatsHidden, settle, criteriaText, ticked, unlockAsked } from './loop-lock.mjs';
 
 const VERDICTS = ['pass', 'fail', 'escalate', 'inconclusive'];
@@ -151,14 +152,15 @@ const USAGE = `loop-record — write one iteration into .loop/state.json
 // ----------------------------------------------------------------------- state
 
 function loadState(statePath) {
+  const back = wayBack(dirname(statePath));             // of a held run: the user's line that writes it back
   if (!existsSync(statePath)) {
-    throw new Error(`no state file at ${statePath} — run /loop-engineering:design first`);
+    throw new Error(`no state file at ${statePath}${back ? `\n${back}` : ' — run /loop-engineering:design first'}`);
   }
   let state;
   try {
     state = JSON.parse(readFileSync(statePath, 'utf8'));
   } catch (e) {
-    throw new Error(`state file is not valid JSON: ${statePath} (${e.message})`);
+    throw new Error(`state file is not valid JSON: ${statePath} (${e.message})${back ? `\n${back}` : ''}`);
   }
   if (!Array.isArray(state.history)) state.history = [];
   return state;
@@ -669,6 +671,17 @@ function main(argv) {
     }
     return reviewRerun(state, dirname(dir));
   }
+  const onDisk = readState(dir);                       // as it is, with none of the defaults of `loadState`
+  const changed = limitsChanged(dir, onDisk, { resume: true }); // a record on a stopped run would settle its goal.md
+  if (changed.length) {
+    process.stderr.write(`loop-record: refused, nothing written. limits-changed\n${changedText(dir, changed)}\n`);
+    return 1;
+  }
+  const cap = args.verdict !== undefined && onDisk?.status === 'designed' ? pastCap(dir, onDisk) : null;
+  if (cap) {
+    process.stderr.write(`loop-record: refused, nothing written. cap-spent\n${capText(dir, cap)}\n`);
+    return 1;
+  }
   if (args.dimensions !== undefined && args['review-gate'] === undefined) {
     process.stderr.write('loop-record: refused, nothing written.\n  - --dimensions goes with --review-gate "<summary>".\n');
     return 1;
@@ -709,7 +722,7 @@ function main(argv) {
       process.stdout.write(`loop-record: would record ${field} — ${summary}\n`);
       return 0;
     }
-    writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+    saveState(dir, state);
     process.stdout.write([`recorded ${field} — ${summary}`, ...notes].join('\n') + '\n');
     return 0;
   }
@@ -854,16 +867,23 @@ function main(argv) {
     return 0;
   }
 
-  // The snapshot first: a grant counts from the iteration state.json reaches last, so a crash in between opens nothing.
-  if (held.lock) keepLock(dir, held.lock);
-  if (held.due) delete state.unticked;
-  if (held.goalNow !== goalText) {
-    try { writeFileSync(join(dir, 'goal.md'), held.goalNow); } catch (e) {
-      state.unticked = held.due;
-      held.notes.push(`goal.md could not be ticked (${e.message}): the next pass that names a criterion makes up for it`);
-    }
+  if (onDisk.status === 'designed' && hold(dir, onDisk) !== onDisk) { // a run that begins with its first record is held from here
+    state[LIMITS_MARKER] = 'required';
+    const follows = followsText(limitsOf(dir)?.follows);
+    if (follows) held.notes.push(follows);
   }
-  writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+  const between = () => {
+    // The snapshot first: a grant counts from the iteration state.json reaches last, so a crash in between opens nothing.
+    if (held.lock) keepLock(dir, held.lock);
+    if (held.due) delete state.unticked;
+    if (held.goalNow !== goalText) {
+      try { writeFileSync(join(dir, 'goal.md'), held.goalNow); } catch (e) {
+        state.unticked = held.due;
+        held.notes.push(`goal.md could not be ticked (${e.message}): the next pass that names a criterion makes up for it`);
+      }
+    }
+  };
+  saveState(dir, state, { goal: recordedGoal(dir, goalText, held.goalNow, held.lock), between });
   // Emptied only now: the accounting that replaces the inbox is on disk, so a
   // crash between the two leaves the IDs to be answered again rather than lost.
   writeFileSync(join(dir, '.recall-log'), '');
@@ -906,7 +926,7 @@ function statusOnly(dir, statePath, args) {
     process.stdout.write('loop-record: would write status done\n');
     return 0;
   }
-  writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n');
+  saveState(dir, state);
   process.stdout.write('recorded status done\n');
   return 0;
 }

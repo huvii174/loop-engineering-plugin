@@ -34,6 +34,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { integrationPoint, epicLinkOf, epicStanding } from './loop-close.mjs';
 import { HIDDEN_DIR, hiddenNow } from './loop-lock.mjs';
+import { changedText, dropCap, filing, LIMITS_FILE, limitsChanged, readObject, readState } from './loop-limits.mjs';
 import { doneCheck, formatProblems, snapshotOf } from './loop-scope.mjs';
 
 const DONE_REMEDY = 'Re-verify: spawn a fresh loop-verifier on the named criteria and record its pass with --kind review-fix --criterion <ids> --verifier-agent <id>, record the review gate again when one is on record (--review-gate), write done with --status done, then archive again.';
@@ -45,8 +46,8 @@ function doneRefusalText(runId, problems, remedy) {
 
 /** What a finished run leaves behind at the top of `.loop/`. */
 const RUN_ITEMS = ['goal.md', 'design.md', 'prompt.md', 'state.json', 'iterations', 'critique', 'scope'];
-/** Filed with a run that has one; a run without it is reported as before. */
-const LOCK = 'lock.json';
+/** Filed with a run that has them; a run without them is reported as before. */
+const SNAPSHOTS = ['lock.json', LIMITS_FILE];
 const HIDDEN = basename(HIDDEN_DIR);
 
 /** Directories that are tool exhaust: never authored, never worth keeping. */
@@ -157,11 +158,13 @@ export function planRun(dir, runId, { force = false, allowGaps = false } = {}) {
   const staging = join(dir, 'archive', `.staging-${id}`);
   const actions = [];
   const missing = [];
-  for (const name of [...RUN_ITEMS, LOCK]) {
+  for (const name of [...RUN_ITEMS, ...SNAPSHOTS]) {
     const from = join(dir, name);
     if (existsSync(from)) actions.push({ verb: 'move', from, to: join(target, name), name });
-    else if (name !== LOCK) missing.push(name);
+    else if (!SNAPSHOTS.includes(name)) missing.push(name);
   }
+  const changed = limitsChanged(dir, readState(dir), { resume: true });
+  if (changed.length) notes.push(`filed as it is, though what the run was held to was changed: ${changedText(dir, changed).split('\n').filter((l) => /^\S+: | is gone /.test(l)).join('; ')}`);
   const hidden = hiddenOfRun(dir, id);
   for (const name of hidden.filed) actions.push({ verb: 'move', from: join(dir, name), to: join(target, name), name });
   for (const name of hidden.left) notes.push(`left: ${join(dir, name)} — not a file this run was judged by; the next goal is judged by it`);
@@ -320,6 +323,8 @@ function applyRun(plan) {
   mkdirSync(staging, { recursive: true });
   for (const a of actions) move(a.from, join(staging, a.name));
   assertNoDoubling(staging);
+  const [filed, limits] = [readObject(join(staging, 'state.json')), readObject(join(staging, LIMITS_FILE))];
+  if (limits || (filed && filed.status !== 'done')) writeFileSync(join(staging, LIMITS_FILE), JSON.stringify(filing(dirname(dirname(staging)), filed ?? {}, limits), null, 2) + '\n'); // the run filed last is the one the next follows; a done one says when by its state
 
   if (!existsSync(target)) {
     mkdirSync(dirname(target), { recursive: true });
@@ -327,7 +332,8 @@ function applyRun(plan) {
   } else if (force) {
     // Replace the entries we just archived; anything else already in the target
     // is someone's earlier work and stays.
-    for (const a of actions) {
+    const more = actions.some((a) => a.name === LIMITS_FILE) || !existsSync(join(staging, LIMITS_FILE)) ? [] : [{ name: LIMITS_FILE, to: join(target, LIMITS_FILE) }];
+    for (const a of [...actions, ...more]) {
       rmSync(a.to, { recursive: true, force: true });
       move(join(staging, a.name), a.to);
     }
@@ -646,6 +652,7 @@ function main(argv) {
   if (!dryRun) {
     try {
       applyPlan(plan);
+      if (cmd === 'epic') dropCap(resolve(dir), get('--slug', null));
     } catch (e) {
       process.stderr.write(`loop-archive: ${e.message}\n`);
       return 1;

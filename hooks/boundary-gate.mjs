@@ -49,6 +49,8 @@ import { readStdinJson, hooksOff, projectOf, loadState, readIfExists, gitBashOff
 import { CRITIQUE_DIR } from '../scripts/loop-critique.mjs';
 import { addGate, doneCheck, formatProblems, isVerifier, OVER, reachesDir, realAsFar, SCOPE_DIR, SCOPE_MARKER, snapshotOf, within } from '../scripts/loop-scope.mjs';
 import { addChanged, boundsTexts, changedFiles, HIDDEN_DIR, leadingCd, LINKABLE, LOCK_FILE, loopRoot, MAX_GOAL, MAX_MS, namedPlaces, noTouch, openWords, PLACES_MS, repeatsHidden, runningLock, shellWrites } from '../scripts/loop-lock.mjs';
+import { CAP_FILE, capByEdit, capFiles, capLine, changedText, commandLine, heldByEdit, isHeld, LIMITS_FILE, limitsChanged, TYPED, wayAround } from '../scripts/loop-limits.mjs';
+import { disablesPlugin, runsLimits, settingsFiles, turnsOff, withHome } from './held.mjs';
 import { commandSearches, hiddenAt, hiddenForCommand, mayRead, payloadOf, searchGlobs, spelledIn, toolShows, withWay } from './hidden.mjs';
 
 const SCOPE_TEXT = `.loop/${SCOPE_DIR}`;
@@ -91,6 +93,9 @@ function projectPath(cwd, ti) {
 
 /** Case-insensitive file systems (macOS, Windows) let `.LOOP/` name `.loop/`. */
 const foldCase = process.platform === 'darwin' || process.platform === 'win32';
+const sameFile = (a, b) => (foldCase ? a.toLowerCase() === b.toLowerCase() : a === b);
+const ENDS_RUN = /^\s*(?:rm(?:[ \t]+-f)?|Remove-Item)(?:[ \t]+(?:"[^"$`]*"|'[^']*'|[^-\s;&|"'$`()<>][^\s;&|"'$`()<>]*))+\s*$/; // alone; the other files it names are asked for as ever
+const SETTINGS_MS = 1000;                              // for each of the three settings files
 
 /** `plan-critic`, `loop-engineering:plan-critic` — the namespace varies by install. */
 const isPlanCritic = (type) => typeof type === 'string' && /(^|:)plan-critic$/.test(type);
@@ -149,10 +154,35 @@ function locksFor(...from) {
   return out;
 }
 
+/** Refuses, with what `words` gives. The refusal is decided by then: a hook that fails lets the call pass, so words that fail are replaced. */
+function refuse(words) {
+  let text;
+  try { text = words(); } catch { text = 'this call is blocked, for the main session and every subagent: it changes what a run in this project is held to or judged by (loop-engine skill, Held limits and The evaluator lock).'; }
+  process.stderr.write(`boundary-gate: ${text}\n`);
+  return 2;
+}
+
+/** What to say of a file that is held with the run's limits (scripts/loop-limits.mjs), null for any other. */
+function heldWords(rel, root) {
+  const dir = join(root, '.loop');
+  const who = 'for the main session and every subagent';
+  if (rel === `.loop/${LIMITS_FILE}`) return `"${rel}" says what this run is held to. The breaker and the recorder write it, never a hand; this write is blocked ${who}.`;
+  if (rel === `.loop/${CAP_FILE}`) return `"${rel}" says how many items the user allowed an epic run. The breaker and the user's command write it, never a hand; this write is blocked ${who}.`;
+  if (rel === '.loop/run.json') return `a shell command that writes "${rel}" is blocked while its epic has a cap, ${who}: what it would change cannot be seen from here. Use the Edit or the Write tool, which refuse no more than another cap; a plain \`rm .loop/run.json\` ends the epic run.`;
+  if (rel === '.loop/state.json') return `a shell command that writes "${rel}" is blocked until the run is done or archived, ${who}: what it would change cannot be seen from here. Write the status, or another field that is not held, with the Edit tool; loop-record.mjs records.`;
+  if (rel !== '.loop/goal.md' || loadState(root)?.data.status === 'running') return null;
+  return `"${rel}" is what this run is judged by, and stays locked while the run is stopped, ${who}. Tests and other evidence are open. ${wayAround(dir, 'goal.md') ?? ''}`;
+}
+
 /** Says which locked file a write names, and the way on. One under `Do not touch:` is the user's, from the shell too. */
 function refuseLocked(rel, root) {
   if (theirs(root, rel)) return 2;
-  let settled = true;                                  // the advice; the refusal does not hang on it
+  return refuse(() => heldWords(rel, root) ?? lockedWords(rel, root));
+}
+
+/** What to say of a file the evaluator lock holds. */
+function lockedWords(rel, root) {
+  let settled = true;
   try {
     const kept = snapshotOf(join(root, '.loop'), loadState(root).data.run_id);
     settled = rel === '.loop/goal.md' || !changedFiles({ ...kept, files: { '.loop/goal.md': kept.files['.loop/goal.md'] } }, root).length;
@@ -160,16 +190,15 @@ function refuseLocked(rel, root) {
   const what = rel === '.loop/goal.md' ? 'the goal this run is judged by'
     : rel === `.loop/${LOCK_FILE}` ? 'the snapshot of the files this run may not change'
       : 'evidence a criterion of .loop/goal.md is judged on';
-  process.stderr.write(
-    `boundary-gate: "${rel}" is locked while the loop is running — it is ${what}. This write is blocked for the main session and for every subagent. ` +
+  return (
+    `"${rel}" is locked while the loop is running — it is ${what}. This write is blocked for the main session and for every subagent${rel === `.loop/${LOCK_FILE}` && isHeld(join(root, '.loop'), loadState(root)?.data ?? null) ? ', at a stop too' : ''}. ` +
     'Change the implementation, not the evidence; a new test beside it is allowed. ' +
-    (rel === `.loop/${LOCK_FILE}` ? '' : 'If the file itself has to change, ' + (settled ? '' : 'the user has to settle first what changed in .loop/goal.md with no accepted reason, by a stop and a resume; then ') + 'ask: an `Unlock:` line with the reason in the iteration record, which opens it for one iteration once a ' +
+    (rel === `.loop/${LOCK_FILE}` ? '' : 'If the file itself has to change, ' + (settled ? '' : 'the user has to settle first what changed in .loop/goal.md with no accepted reason: at a stop the breaker prints loop-limits.mjs accept and restore for it, or takes the text in as it goes on; then ') + 'ask: an `Unlock:` line with the reason in the iteration record, which opens it for one iteration once a ' +
       'loop-verifier accepts the reason (loop-engine skill, Unlocking a file). ') +
-    (rel === '.loop/goal.md' ? 'One that has changed already with no accepted reason is the user\'s, by a stop and a resume. ' : '') +
+    (rel === '.loop/goal.md' ? 'One that has changed already with no accepted reason is the user\'s to settle: at a stop the breaker prints loop-limits.mjs accept and restore for it, or takes the text in as it goes on (loop-engine skill, Held limits). ' : '') +
     'A file the loop must edit is declared at design, under "## Global boundaries" in goal.md: ' +
-    '- Editable: `<path>` (<reason>). A new goal over a run the user abandons: status `stopped-user`, then loop-archive.mjs run.\n'
+    '- Editable: `<path>` (<reason>). A new goal over a run the user abandons: status `stopped-user`, then loop-archive.mjs run.'
   );
-  return 2;
 }
 
 /** Refuses an edit of a file under one of the goal's `Do not touch:` lines while the loop runs. A goal that takes over a second to read refuses nothing. */
@@ -184,7 +213,7 @@ function doNotTouch(cwd, target) {
     `boundary-gate: "${target}" is protected by a Global boundary in .loop/goal.md ` +
     `(Do not touch: ${g}). This edit is blocked while the loop is running. ` +
     `No reason a verifier accepts opens it: a boundary that is wrong is the user's to change, ` +
-    `with the run stopped, and the run is then resumed.\n`
+    `at a stop; on a held run once they have opened goal.md with loop-limits.mjs open-goal (loop-engine skill, Held limits).\n`
   );
   return true;
 }
@@ -198,6 +227,55 @@ function refuseEdit(input, root, abs) {
   const named = relative(root, abs).split('\\').join('/');
   for (const target of new Set([real, named.startsWith('..') ? null : named])) if (target && refusePath(input, root, target)) return true; // `.loop` may be a link: the path as named counts too
   return false;
+}
+
+/** Refuses an edit of state.json that changes what the run is held to (scripts/loop-limits.mjs). */
+function refuseHeld(input, root) {
+  const dir = join(root, '.loop');
+  const before = readIfExists(join(dir, 'state.json'));
+  let field = null;
+  try { field = heldByEdit(dir, before, afterEdit(input.tool_name, input.tool_input || {}, before ?? '')); } catch { field = null; }
+  if (!field) return false;
+  refuse(() => `this edit changes ${field === 'text' ? 'what .loop/state.json holds' : `\`${field}\` in .loop/state.json`}. It is held until the run is done or archived, for the main session and every subagent (loop-engine skill, Held limits). ${wayAround(dir, field)}`);
+  return true;
+}
+
+/** Refuses an edit of run.json that changes a held cap, and any of cap.json. */
+function refuseCap(input, root, rel) {
+  const dir = join(root, '.loop');
+  let hit = null;
+  try {
+    if (!capFiles(dir).length) return false;
+    const before = readIfExists(join(dir, 'run.json'));
+    hit = rel === `.loop/${CAP_FILE}` ? { field: rel } : capByEdit(dir, before, afterEdit(input.tool_name, input.tool_input || {}, before ?? ''));
+  } catch { hit = null; }
+  if (!hit) return false;
+  refuse(() => {
+    if (hit.field === rel) return heldWords(rel, root);
+    const whose = 'The cap of an epic run is the user\'s, from its first item on, for the main session and every subagent (loop-engine skill, Held limits).';
+    if (hit.field === 'text') return `after this edit .loop/run.json would not parse. ${whose} Make an edit that leaves a JSON object.`;
+    return `this edit changes \`${hit.field}\` in .loop/run.json. ${whose} ${hit.epic} is held to budget ${hit.cap.budget}, done_at_start ${hit.cap.done_at_start}: with these two the edit passes. ` +
+      `If the cap itself has to change, fill in the angle brackets and show the user this line. ${TYPED}\n${capLine(dir, hit.epic, hit.items)}\nIt counts from the items done when it is typed; then write the two numbers it prints.`;
+  });
+  return true;
+}
+
+/** The held run a call is made in, by its root, or null: the hooks stay on for it. */
+function heldRun(roots) {
+  for (const root of roots) try { if (root && isHeld(join(root, '.loop'), loadState(root)?.data ?? null)) return root; } catch { /* none here */ }
+  return null;
+}
+function refuseSwitch(what, may = 'would') {
+  return refuse(() => `${what} ${may} switch off the hooks that hold the run in this project, and is blocked until it is done or archived, for the main session and every subagent (loop-engine skill, Held limits). If they have to go off, the user does it. Every other setting is open to the Edit tool.`);
+}
+
+/** Refuses the user's command to every agent. */
+function refuseLimits(cwd) {
+  return refuse(() => {
+    const dir = join(projectOf(cwd), '.loop');
+    const line = existsSync(dir) ? `\n${commandLine(dir, '<the words of this command>')}` : '';
+    return `this command changes what a run is held to, and that is the user's alone: it is blocked for the main session and every subagent. Show the user the line and why it is needed. ${TYPED}${line}\n\`show\`, in a command of its own, is open to you.`;
+  });
 }
 
 function refusePath(input, root, target) {
@@ -217,6 +295,7 @@ function refusePath(input, root, target) {
     );
     return true;
   }
+  if ((probe === '.loop/run.json' || probe === `.loop/${CAP_FILE}`) && refuseCap(input, root, probe)) return true;
   if (probe === '.loop/state.json' && ['Edit', 'Write', 'MultiEdit'].includes(input.tool_name)) {
     const before = readIfExists(join(root, '.loop', 'state.json'));
     // Marked as the recorder sees it, or as text (a file that does not parse yet).
@@ -238,6 +317,11 @@ function refusePath(input, root, target) {
     let parsed = null;
     try { parsed = next === null ? null : JSON.parse(next); } catch { parsed = null; }
     if (parsed && typeof parsed === 'object' && parsed.status === 'done') {
+      const changed = limitsChanged(join(root, '.loop'), parsed);
+      if (changed.length) {
+        refuse(() => `this edit makes .loop/state.json "done", and what the run is held to was changed: limits-changed\n${changedText(join(root, '.loop'), changed)}`);
+        return true;
+      }
       let lines = null;
       let gateOnly = false;
       try {
@@ -259,6 +343,7 @@ function refusePath(input, root, target) {
       }
     }
   }
+  if (probe === '.loop/state.json' && ['Edit', 'Write', 'MultiEdit'].includes(input.tool_name) && refuseHeld(input, root)) return true;
   if (/^\.loop\/epics\/[^/]+\/rulings\//.test(probe)) {
     process.stderr.write(
       `boundary-gate: "${target}" is a tenth-man ruling in the epic ledger — written by the agent-track hook or ` +
@@ -314,15 +399,28 @@ function decide(input) {
     }
     if (!bashOff) {
       const ps = input.tool_name === 'PowerShell';
-      const locks = locksFor(cwd, ...places);
-      for (const { root, locked } of locks) {
+      const locks = locksFor(cwd, home, ...places);
+      const asked = new Map(locks.map(({ root, locked, held }) => [root, held ? [...locked, '.loop/state.json'] : locked]));
+      for (const root of new Set([home, loopRoot(cwd)])) {  // the cap stands between two items too, where no run is
+        const files = root ? capFiles(join(root, '.loop')).filter((f) => f !== 'run.json' || !ENDS_RUN.test(cmd)) : [];
+        if (files.length) asked.set(root, [...(asked.get(root) ?? []), ...files.map((f) => `.loop/${f}`)]);
+      }
+      for (const [root, locked] of asked) {
         let rel = null;
-        try { rel = shellWrites(cmd, { cwd, root, locked, ps, ms: (MAX_MS - PLACES_MS) / locks.length }); } catch { rel = null; }
+        try { rel = shellWrites(cmd, { cwd, root, locked, ps, ms: (MAX_MS - PLACES_MS) / asked.size }); } catch { rel = null; }
         if (rel) return refuseLocked(rel, root);
       }
       const kinds = hidden.map((h) => commandSearches(h, cmd, cwd, ps));
       if (kinds.includes('command')) return refuseHidden('command');
       if (kinds.includes('search')) return refuseHidden(wayOut(input, cmd, ps));
+      if (runsLimits(raw, ps)) return refuseLimits(cwd);
+      const run = /claude|settings/i.test(cmd) ? heldRun(new Set([home, loopRoot(cwd)])) : null;
+      if (run && disablesPlugin(raw, ps)) return refuseSwitch('this command');
+      if (run && /settings/i.test(cmd)) for (const [from, file] of settingsFiles(run)) {
+        let rel = null;
+        try { rel = shellWrites(withHome(cmd), { cwd, root: from, locked: [file], ps, ms: SETTINGS_MS }); } catch { rel = null; }
+        if (rel) return refuseSwitch(`a shell command that writes "${join(from, file)}"`, 'could');
+      }
       return 0;
     }
     process.stderr.write(
@@ -360,11 +458,17 @@ function decide(input) {
   if (named) {
     const abs = resolve(cwd, String(named).split('\\').join('/'));
     for (const root of new Set([home, loopRoot(cwd), inside(abs) ? null : loopRoot(dirname(abs))])) if (root && refuseEdit(input, root, abs)) return 2;
+    const run = /\.json$/i.test(abs) ? heldRun(new Set([home, loopRoot(cwd), inside(abs) ? null : loopRoot(dirname(abs))])) : null;
+    for (const [from, file] of run ? settingsFiles(run) : []) {
+      if (!sameFile(real(join(from, file)), real(abs))) continue;
+      const before = readIfExists(join(from, file));
+      const what = turnsOff(before, afterEdit(input.tool_name, input.tool_input || {}, before ?? ''));
+      if (what) return refuseSwitch(`this edit of ${join(from, file)} (${what})`);
+    }
     if (hiddenAt(cwd, abs)) return refuseHidden('write');
     for (const { root, locked } of locksFor(cwd, dirname(abs))) {
       const rel = projectPath(root, { file_path: abs });
-      const same = (a, b) => (foldCase ? a.toLowerCase() === b.toLowerCase() : a === b);
-      const hit = (rel && locked.find((l) => same(l, rel))) || LINKABLE.find((l) => locked.includes(l) && same(real(join(root, l)), real(abs))); // `.loop`, or one of the two in it, may be a link
+      const hit = (rel && locked.find((l) => sameFile(l, rel))) || LINKABLE.find((l) => locked.includes(l) && sameFile(real(join(root, l)), real(abs))); // `.loop`, or one of the two in it, may be a link
       if (hit) return refuseLocked(hit, root);
     }
   }

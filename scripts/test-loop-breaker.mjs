@@ -822,6 +822,8 @@ const REJ = '## Verdict: REJECT\n\n### Findings\n- **Finding 1 (critical):** c\n
   e2eCheck('e2e (ii): the same heading written after r2 → exit 0', late.status === 0 && /^CONTINUE/.test(late.stdout), `${late.status} ${late.stdout}${late.stderr}`);
   rmSync(root, { recursive: true, force: true });
 }
+/** A history put on disk by hand under a run that has begun is the user's to accept. */
+const accepted = (dir) => e2eCheck('the user accepts the history put there by hand', spawnSync(process.execPath, [join(dirname(BREAKER), 'loop-limits.mjs'), 'accept', '--dir', dir], { encoding: 'utf8', env: NO_CC }).status === 0, dir);
 {
   // verdict-integrity item 2: the default-mode CONTINUE line, whole, with and without an inconclusive round.
   const version = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '.claude-plugin', 'plugin.json'), 'utf8')).version;
@@ -834,6 +836,7 @@ const REJ = '## Verdict: REJECT\n\n### Findings\n- **Finding 1 (critical):** c\n
   e2eCheck('e2e (inconclusive): CONTINUE line without an inconclusive round is the 1.4.1 line',
     plain.status === 0 && plain.stdout === `CONTINUE [plugin v${version}] — iteration 2/12, stagnation 1, frustration 1, consecutive fails 1, criteria-flat 1, bookkeeping 0, review-fixes 0\n`, JSON.stringify(plain.stdout));
   stage([IP(1, 1), IF(2, 'boom', 'patch'), II(3, 1)]);
+  accepted(dir);
   const inc = breakerOn(dir);
   e2eCheck('e2e (inconclusive): CONTINUE line with one appends ", inconclusive 1"',
     inc.status === 0 && inc.stdout === `CONTINUE [plugin v${version}] — iteration 3/12, stagnation 1, frustration 1, consecutive fails 2, criteria-flat 1, bookkeeping 0, review-fixes 0, inconclusive 1\n`, JSON.stringify(inc.stdout));
@@ -848,7 +851,7 @@ const REJ = '## Verdict: REJECT\n\n### Findings\n- **Finding 1 (critical):** c\n
   const base = { status: 'running', run_id: 'run-scope', tier: 'small', iteration: 2, max_iterations: 12, record_contract_since: 1 };
   const plainH = [IP(1, 1), IF(2, 'boom', 'patch')];
   const scopedH = [{ ...IP(1, 1), verifier_agent: 'av1', scope: { C1: { cited: { 'src/a.mjs': 'x' }, read: { test: 'y' } } } }, IF(2, 'boom', 'patch')];
-  const out = (state, args) => { writeFileSync(join(dir, 'state.json'), JSON.stringify(state)); return spawnSync(process.execPath, [BREAKER, '--state', join(dir, 'state.json'), ...args], { encoding: 'utf8', env: NO_CC }); };
+  const out = (state, args) => { writeFileSync(join(dir, 'state.json'), JSON.stringify(state)); accepted(dir); return spawnSync(process.execPath, [BREAKER, '--state', join(dir, 'state.json'), ...args], { encoding: 'utf8', env: NO_CC }); };
   for (const args of [['--json'], []]) {
     const a = out({ ...base, history: plainH }, args);
     const b = out({ ...base, scope_record: 'required', history: scopedH }, args);

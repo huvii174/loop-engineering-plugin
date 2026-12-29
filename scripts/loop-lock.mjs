@@ -29,17 +29,18 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALL, bodiesIn, boxes, braces, citedByCriterion, citingText, CLOSE, criterionBlocks, fold, globMatches, hereStrings, INPUT, isRemote, judgedAs, lexBash, lexPowerShell, localWord, NEW_CALL, NEW_DIR, NEW_FROM, OPEN, OVER, partMatches, PREFIX, PWD_CALL, readFile, readText, realAsFar, REDIRECT, Scope, SEARCH_NAME, SEP, sha256, shaNow, snapshotOf, VARIABLE, within, wrapperEnd } from './loop-scope.mjs';
+import { goalOpen, heldGoal, isHeld, LIMITS_FILE, limitsOf } from './loop-limits.mjs';
 
 export const LOCK_FILE = 'lock.json';
 /** The locked files known by the name `.loop/…`, not by the real path a citation resolves to. */
-export const LINKABLE = ['.loop/goal.md', `.loop/${LOCK_FILE}`];
+export const LINKABLE = ['.loop/goal.md', `.loop/${LOCK_FILE}`, `.loop/${LIMITS_FILE}`, '.loop/state.json'];
 const GOAL = '.loop/goal.md';
 /** Criteria the implementer does not see (loop-engine skill, Hidden criteria). */
 export const HIDDEN_DIR = '.loop/hidden-criteria';
 const BRIEF = 'prompt.md';
 const MAX_HIDDEN = 500;                                // files; with more the directory counts as one that cannot be read
 /** What the loop itself writes under `.loop/`, never locked by a citation. */
-const LOOP_OWN = /^\.loop\/(state\.json|lock\.json|run\.json|parallel\.json|active-epic|config\.json|\.[^/]*|prompt\.md|design\.md|(iterations|memory|epics|critique|scope|archive|scratch)(\/|$))/;
+const LOOP_OWN = /^\.loop\/(state\.json|lock\.json|limits\.json|cap\.json|run\.json|parallel\.json|active-epic|config\.json|\.[^/]*|prompt\.md|design\.md|(iterations|memory|epics|critique|scope|archive|scratch)(\/|$))/;
 const EVIDENCE = new Set(['evidence']);
 const BUILD_MS = 2000;                                 // one project's locked set, read or built; past it, goal.md alone
 const RESOLVE_MS = 1500;                               // of it, for finding the files the goal names
@@ -336,8 +337,10 @@ export function lockedFiles(loopDir, state, goalText, { ms = BUILD_MS, keep = tr
   const read = () => {
     let kept = snapshotOf(loopDir, run);
     if (!kept) {
-      const { files, incomplete, named, editable } = lockSet(goalText, root);
-      made = { run_id: run, at_iteration: state.iteration ?? 0, ...(incomplete ? { incomplete } : {}), goal, files: state.iteration > 0 ? { [GOAL]: files[GOAL] } : files, named, editable, hidden: hiddenNow(root), brief: shaNow(join(loopDir, BRIEF)), ...goalParts(goalText) };
+      const held = heldGoal(loopDir, goalText);        // changed since the breaker let the run begin: the text it began with is the one
+      const { files, incomplete, named, editable } = lockSet(held, root);
+      if (held !== goalText) files[GOAL] = sha256(held);
+      made = { run_id: run, at_iteration: state.iteration ?? 0, ...(incomplete ? { incomplete } : {}), goal: sha256(held), files: state.iteration > 0 ? { [GOAL]: files[GOAL] } : files, named, editable, hidden: hiddenNow(root), brief: shaNow(join(loopDir, BRIEF)), ...goalParts(held) };
       return Object.keys(made.files);
     }
     // Open on an accepted reason, for the one iteration after the record that says so, unless a `Do not touch:` line covers it since. While goal.md is, its text opens no other file.
@@ -429,7 +432,7 @@ const underNoTouch = (goalText, path) => noTouch(goalText, path) !== null;
 export function wayOn(goalText, files, goalChanged) {
   const theirs = files.filter((f) => goalChanged || underNoTouch(goalText, f));
   return [files.length > theirs.length && 'Ask for it in a record that is no pass on it: an `Unlock:` line and the verifier\'s acceptance; the pass is the record after (loop-engine skill, Unlocking a file).',
-    theirs.length && `No reason a verifier accepts covers ${theirs.join(', ')} (${goalChanged ? 'goal.md itself changed so' : 'under a \`Do not touch:\` line'}): the user stops the run, restores or keeps the file, and resumes.`].filter(Boolean).join(' ');
+    theirs.length && `No reason a verifier accepts covers ${theirs.join(', ')} (${goalChanged ? 'goal.md itself changed so' : 'under a \`Do not touch:\` line'}): ${goalChanged ? 'the user stops the run and runs the breaker, which prints loop-limits.mjs accept and restore for goal.md or takes the text in as it goes on, once any other stop it names is answered (loop-engine skill, Held limits)' : 'the user stops the run, restores or keeps the file, and resumes'}.`].filter(Boolean).join(' ');
 }
 
 /** Adds to `check`, doneCheck's answer, the locked files that changed and no verifier accepted: nothing makes a run `done` on them. */
@@ -523,7 +526,7 @@ export function settle({ kept, root, goalText, goalNow, n, pass, keys, asked, sc
     if ((now ?? GONE) === kept.files[path]) continue;
     if (path === GOAL) {
       const gone = lost(kept, parts);
-      const back = 'The text as it was is in .loop/lock.json, under granted[".loop/goal.md"].before: put it back. If it is what the user decided, the user stops the run and resumes it with that text'; // a resume takes it in
+      const back = 'The text as it was is in .loop/lock.json, under granted[".loop/goal.md"].before: put it back. If it is what the user decided, the user stops the run and runs the breaker, which prints loop-limits.mjs accept for it or takes the text in as it goes on (loop-engine skill, Held limits)'; // the run goes on with it from there
       if (gone.length) problems.push(`${GOAL} lost ${gone.join(', ')}: to drop a criterion is the user's decision. ${back}.`);
       if (kept.bounds !== parts.bounds) problems.push(`"## Global boundaries" of ${GOAL} changed: that is the user's decision, not a reason a verifier accepts. ${back}.`);
       stale[GOAL] = reworded(kept, parts);
@@ -552,7 +555,7 @@ export function settle({ kept, root, goalText, goalNow, n, pass, keys, asked, sc
   }
   const granted = {};
   for (const { path, reason } of asked) {
-    const no = !reason ? 'the record gives no reason for it in parentheses' : !Object.hasOwn(scope?.unlock ?? {}, path) ? ((scope?.unlock_unread ?? []).some((l) => l.includes(path)) ? 'the verifier\'s line on it could not be read: "- `<path>`: accepted — <why>", below every pasted block' : 'the verifier did not accept it') : !Object.hasOwn(lock.files, path) ? 'it is not locked' : underNoTouch(goalText, path) ? 'it is under a `Do not touch:` line' : changed.includes(GOAL) ? 'goal.md changed already, with no reason a verifier accepted: that is the user\'s, by a stop and a resume, and nothing opens before' : null;
+    const no = !reason ? 'the record gives no reason for it in parentheses' : !Object.hasOwn(scope?.unlock ?? {}, path) ? ((scope?.unlock_unread ?? []).some((l) => l.includes(path)) ? 'the verifier\'s line on it could not be read: "- `<path>`: accepted — <why>", below every pasted block' : 'the verifier did not accept it') : !Object.hasOwn(lock.files, path) ? 'it is not locked' : underNoTouch(goalText, path) ? 'it is under a `Do not touch:` line' : changed.includes(GOAL) ? 'goal.md changed already, with no reason a verifier accepted: that is the user\'s to settle: at a stop the breaker prints loop-limits.mjs accept and restore for it, or takes the text in as it goes on, and nothing opens before' : null;
     if (no) { notes.push(`not opened: ${path} — ${no}`); continue; }
     let before = path === GOAL ? goalNow : null;       // goal.md is as the snapshot has it: see `no`
     if (before === null && kept.files[path] && !changed.includes(path)) try { before = exactText(readFile(join(root, path), MAX_BEFORE)); } catch { /* gone, or too long to keep */ }
@@ -593,7 +596,7 @@ function setChanged(lock, changed, left) {
 
 /**
  * A stopped run goes on: what changed meanwhile is the user's, so the snapshot takes it as it is, and the verdicts that rested on it are stale.
- * An open file the goal now forbids is closed and taken in too: goal.md when a criterion or the boundaries went, which no record can close, and one a `Do not touch:` line covers. `{ again, changed, dropped }`: the criteria to
+ * An open file the goal now forbids is closed and taken in too: goal.md when a criterion or the boundaries went, which no record can close, or, on a run whose limits are held, when it reads otherwise at all, since the user has settled that text; and one a `Do not touch:` line covers. `{ again, changed, dropped }`: the criteria to
  * verify again, the files, the criteria that are gone. The snapshot is written when anything did change.
  */
 export function retake(loopDir, state) {
@@ -603,7 +606,7 @@ export function retake(loopDir, state) {
   const goalText = kept ? readText(join(loopDir, 'goal.md'), MAX_GOAL) : '';
   const parts = goalParts(goalText);
   const lock = { ...kept, files: { ...kept?.files } };
-  const shut = Object.keys(kept?.granted ?? {}).filter((f) => (f === GOAL ? lost(kept, parts).length || kept.bounds !== parts.bounds : underNoTouch(goalText, f)));
+  const shut = Object.keys(kept?.granted ?? {}).filter((f) => (f === GOAL ? (limitsOf(loopDir) && (shaNow(join(root, GOAL)) ?? GONE) !== kept.files[GOAL]) || lost(kept, parts).length || kept.bounds !== parts.bounds : underNoTouch(goalText, f)));
   const hidden = hiddenChanged(kept, root);
   if (!changed.length && !shut.length && !hidden.length) return { again: [], changed, dropped: [] };
   const granted = Object.fromEntries(Object.entries(kept?.granted ?? {}).filter(([f]) => !shut.includes(f)));
@@ -619,34 +622,39 @@ export function retake(loopDir, state) {
   return { again: [...new Set(Object.values(stale).flat())], changed, dropped };
 }
 
-/** The project a path belongs to: the nearest directory at or above it with a `.loop/state.json`, or null. */
+/** The project a path belongs to: the nearest directory at or above it with a `.loop/state.json`, or with the limits of a run whose state.json is gone, or null. */
 export function loopRoot(from) {
   let at = resolve(from);
   if (at.length > 32_767) return null;                 // longer than a path can be, on any system
-  while (!existsSync(join(at, '.loop', 'state.json'))) { if (dirname(at) === at) return null; at = dirname(at); }
+  while (!existsSync(join(at, '.loop', 'state.json')) && !existsSync(join(at, '.loop', LIMITS_FILE))) { if (dirname(at) === at) return null; at = dirname(at); }
   return at;
 }
 
 /**
- * `{ root, locked }` for the project `from` is in while its loop is `running`, else null. The snapshot is held in every status
+ * `{ root, locked, held }` for the project `from` is in while its loop is `running`, else null. The snapshot is held in every status
  * but `done` and `stopped-user`: one made by hand before the run starts would name no file, and a status taken off `running`
- * must not also erase the fingerprints.
+ * must not also erase the fingerprints. A run whose limits are `held` (scripts/loop-limits.mjs) keeps goal.md and both snapshots
+ * through every stop, and opens the files its criteria cite: goal.md opens on the user's `open-goal` alone.
  */
 export function runningLock(from) {
   const root = loopRoot(from);
   if (!root) return null;
   const loopDir = join(root, '.loop');
-  const state = JSON.parse(readText(join(loopDir, 'state.json'), MAX_GOAL));
+  let state = null;
+  try { state = JSON.parse(readText(join(loopDir, 'state.json'), MAX_GOAL)); } catch (e) { if (!limitsOf(loopDir)) throw e; }
+  const held = isHeld(loopDir, state);
+  const both = [`.loop/${LOCK_FILE}`, ...(held ? [`.loop/${LIMITS_FILE}`] : [])];
   if (state?.status !== 'running') {
+    if (held) return { root, held, locked: [...(goalOpen(limitsOf(loopDir), state) ? [] : [GOAL]), ...both] };
     return state && !['done', 'stopped-user'].includes(state.status) ? { root, locked: [`.loop/${LOCK_FILE}`] } : null;
   }
   const goal = join(loopDir, 'goal.md');
   let text = null;
   try { text = readText(goal, MAX_GOAL); } catch (e) {
     if (snapshotOf(loopDir, state.run_id)?.granted?.[GOAL]?.iteration === state.iteration) text = ''; // open, and moved away: the snapshot says what is held
-    else if (e.code === 'ENOENT') return null;
+    else if (e.code === 'ENOENT') return held ? { root, held, locked: both } : null;
   }
-  return { root, locked: [...(text === null ? [GOAL] : lockedFiles(loopDir, state, text)), `.loop/${LOCK_FILE}`] };
+  return { root, held, locked: [...(text === null ? [GOAL] : lockedFiles(loopDir, state, text)), ...both] };
 }
 
 /** The directory a leading `cd <literal>` goes to, or null: a slice's loop is judged on the slice's own lock. */
@@ -1539,7 +1547,8 @@ function main(argv) {
   try { const kept = JSON.parse(readText(join(dir, LOCK_FILE), MAX_GOAL)); if (hooked && kept.run_id === (state.run_id ?? null)) held = kept.files ?? {}; } catch { /* none */ }
   for (const f of locked) if (!Object.hasOwn(granted, f)) process.stdout.write(`locked    ${f}\n`);
   const kept = (before, at) => (typeof before === 'string' ? `its text before: lock.json, ${at}.before` : 'its text before was not kept: compare with version control');
-  for (const [f, g] of Object.entries(granted)) process.stdout.write(`opened    ${f} — ${locked.includes(f) ? 'and shut since, by a \`Do not touch:\` line' : 'until the next record'}; the reason accepted: ${g.reason || 'none given'}; ${changed[f] ? 'its text before: see its `changed` line' : kept(g.inexact ? null : g.before, `granted["${f}"]`)}\n`);
+  const atStop = hooked && state.status !== 'running' && isHeld(dir, state) && !goalOpen(limitsOf(dir), state);
+  for (const [f, g] of Object.entries(granted)) process.stdout.write(`opened    ${f} — ${f === GOAL && atStop ? 'and shut while the run is stopped (loop-engine skill, Held limits)' : locked.includes(f) ? 'and shut since, by a \`Do not touch:\` line' : 'until the next record'}; the reason accepted: ${g.reason || 'none given'}; ${changed[f] ? 'its text before: see its `changed` line' : kept(g.inexact ? null : g.before, `granted["${f}"]`)}\n`);
   for (const [f, c] of Object.entries(changed)) process.stdout.write(`changed   ${f} — ${c.criteria.join(', ')} to be judged again; ${[c.stopped && 'it was found changed when the stopped run went on, with no accepted reason', c.shut && 'it was open when the run stopped, and shut as it went on: no accepted reason covers more than the one given here', c.dropped && `it lost ${c.dropped.join(', ')}`, (c.reason || !c.stopped) && `the reason accepted${c.stopped ? ' for another change of it' : ''}: ${c.reason || 'none given'}`].filter(Boolean).join('; ')}; ${kept(c.before, `changed["${f}"]`)}\n`);
   for (const f of Object.keys(files)) if (!locked.includes(f) && !Object.hasOwn(granted, f)) process.stdout.write(`open      ${f} — named in Evidence:, but not in this run's snapshot: it was made, or the lock came, after the run began\n`);
   for (const f of [...editable, ...unused.filter((f) => Object.hasOwn(held, f))]) process.stdout.write(`editable  ${f}\n`);

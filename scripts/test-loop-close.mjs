@@ -1732,17 +1732,20 @@ for (const c of CASES) {
       stderr: `loop-close: refused, nothing written.\n  - the run's done is refused by the done check (loop-scope.mjs):\n  - C1: src/total.mjs — changed since the pass at iteration 2\n  - *: the review fix of iteration 2 passed after the review gate was last recorded (iteration 1): have the fix reviewed and record the gate again with --review-gate, then write done\n${REMEDY}\n` },
     { name: 'done check: an unreadable state.json is refused, nothing written', raw: '{ not json', code: 1,
       stderr: 'loop-close: refused, nothing written.\n  - <loop>/state.json is not JSON — the done check cannot read it.\n' },
+    { name: 'held limits: a run whose budget was changed by hand is refused before its done is checked, nothing written', state: { ...MARKED(), max_iterations: 99, limits_record: 'required' }, limits: { ...MARKED(), max_iterations: 12 }, src: 'changed\n', code: 1,
+      stderr: /^loop-close: refused, nothing written\.\n {2}- limits-changed\nmax_iterations: held 12, found 99\n[\s\S]* accept --dir "<loop>"\n[\s\S]* restore --dir "<loop>"\n$/ },
   ];
   for (const c0 of I5) {
     const c = stage(c0.state, c0.src === null ? SRC : (c0.src ?? SRC));
     if (c0.src === null) rmSync(join(c.dir, 'src', 'total.mjs'));
     if (c0.raw) writeFileSync(join(c.loop, 'state.json'), c0.raw);
+    if (c0.limits) { const { status, scope_record, ...held } = c0.limits; writeFileSync(join(c.loop, 'limits.json'), JSON.stringify({ run_id: held.run_id, held, rest: { scope_record }, goal: readFileSync(join(c.loop, 'goal.md'), 'utf8'), changes: [] })); }
     let ok = true; let detail = '';
     try {
       const before = treeOf(c);
       const r = run(c, CLOSE);
       if (r.code !== c0.code) { ok = false; detail += ` (exit ${r.code}: ${r.stderr.slice(0, 200)})`; }
-      if (pathsOut(r.stderr, c) !== c0.stderr) { ok = false; detail += ` (stderr ${JSON.stringify(r.stderr)})`; }
+      if (c0.stderr instanceof RegExp ? !c0.stderr.test(pathsOut(r.stderr, c)) : pathsOut(r.stderr, c) !== c0.stderr) { ok = false; detail += ` (stderr ${JSON.stringify(r.stderr)})`; }
       if (c0.code === 1 && treeOf(c) !== before) { ok = false; detail += ' (a file under the project changed on a refusal)'; }
       if (c0.code === 0) {
         // A success is compared whole against the item-5 baseline loop-close (which ignores the marks) on a twin copy:
