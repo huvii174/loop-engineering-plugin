@@ -44,11 +44,12 @@
  * see resolveThresholds() for why the distinction had to be made loud.
  */
 
-import { readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CAPTURED_SOURCES, critiqueStanding, rulingStanding } from './loop-critique.mjs';
 import { retake } from './loop-lock.mjs';
+import { capText, changedText, followsText, hold, LIMITS_MARKER, limitsChanged, limitsOf, opened, pastCap, readObject, saveState, wayBack, wayPast, writeWhole } from './loop-limits.mjs';
 
 /** Plugin version read from disk — the session's cached skill text can be stale
  *  after an update ("restart to apply"), but this script always runs from disk.
@@ -94,7 +95,8 @@ export function resolveThresholds(state = {}, overrides = {}) {
   if (preferred && legacy) {
     warnings.push(
       'state.json sets both `breaker_thresholds` and the legacy `breaker` — ' +
-      'using `breaker_thresholds` and ignoring `breaker`. Delete `breaker`.'
+      'using `breaker_thresholds` and ignoring `breaker`. Delete `breaker`. ' +
+      'On a run that is held the user does: `loop-limits.mjs set --threshold <name>=<number>` takes it out.'
     );
   }
   const configured = preferred ?? legacy ?? {};
@@ -275,7 +277,7 @@ function loadState(path) {
   try {
     raw = readFileSync(abs, 'utf8');
   } catch {
-    throw new Error(`cannot read state file: ${abs} — run /loop-engineering:design first`);
+    throw new Error(`cannot read state file: ${abs}${wayBack(dirname(abs)) ? '' : ' — run /loop-engineering:design first'}`);
   }
   let state;
   try {
@@ -892,16 +894,25 @@ export function contextBlock(state) {
 
 // ------------------------------------------------------------------------ main
 
-/** `designed`, or a stop the loop is resumed from → `running`, from the file as it is now. A failed write is said and changes no verdict. */
-function startAct(statePath) {
+/** `designed`, or a stop the loop is resumed from → `running`, from the file as it is now, and the limits held from here. A failed write is said and changes no verdict. */
+function startAct(statePath, loopDir) {
   try {
     const now = JSON.parse(readFileSync(statePath, 'utf8'));
+    const snap = limitsOf(loopDir);
+    const resumes = now.status !== 'running' || opened(snap, now); // `running` may have been written by hand, over an open goal.md
+    if (!resumes && snap) {                            // what a crash left half done is brought to its end
+      if (snap.next || now[LIMITS_MARKER] !== 'required') saveState(loopDir, { ...now, [LIMITS_MARKER]: 'required' });
+      return;
+    }
     let back = { again: [], changed: [], dropped: [] };
-    try { back = retake(dirname(resolve(statePath)), now); } catch (e) { process.stderr.write(`loop-breaker: the evidence changed while the run was stopped could not be taken in (${e.message})\n`); }
-    writeFileSync(`${statePath}.${process.pid}`, JSON.stringify({ ...now, status: 'running', updated: new Date().toISOString() }, null, 2) + '\n', { flag: 'wx' });
-    renameSync(`${statePath}.${process.pid}`, statePath);
-    process.stdout.write(`status ${now.status ?? '(none)'} → running: goal.md and the evidence files are locked from here (loop-lock.mjs list shows which)\n`);
+    if (resumes) try { back = retake(loopDir, now); } catch (e) { process.stderr.write(`loop-breaker: the evidence changed while the run was stopped could not be taken in (${e.message})\n`); }
+    const held = hold(loopDir, now);
+    const follows = !snap && held !== now && followsText(limitsOf(loopDir)?.follows);
+    if (!resumes && held === now) return;
+    writeWhole(statePath, resumes ? { ...held, status: 'running', updated: new Date().toISOString() } : held);
+    if (now.status !== 'running') process.stdout.write(`status ${now.status ?? '(none)'} → running: goal.md and the evidence files are locked from here (loop-lock.mjs list shows which)\n`);
     if (back.changed.length) process.stdout.write(`found changed as the stopped run goes on: ${back.changed.join(', ')}${back.dropped.length ? ` — goal.md no longer has ${back.dropped.join(', ')}` : ''}${back.again.length ? ` — verify again: ${back.again.join(', ')}` : ''}\n`);
+    if (follows) process.stdout.write(`${follows}\n`);
   } catch (e) { process.stderr.write(`loop-breaker: status "running" could not be written to ${statePath} (${e.message}); set it by hand\n`); }
 }
 
@@ -912,12 +923,14 @@ function main(argv) {
     return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
   };
   const statePath = get('--state', '.loop/state.json');
+  const loopDir = dirname(resolve(statePath));
 
   let state;
   try {
     state = loadState(statePath);
+    if (!readObject(statePath)) throw new Error(`state file holds no JSON object: ${resolve(statePath)}`);
   } catch (e) {
-    process.stderr.write(`loop-breaker: ${e.message}\n`);
+    process.stderr.write(`loop-breaker: ${[e.message, wayBack(loopDir)].filter(Boolean).join('\n')}\n`);
     return 1;
   }
 
@@ -933,9 +946,11 @@ function main(argv) {
     return 0;
   }
 
-  const loopDir = dirname(resolve(statePath));
   const critique = critiqueStanding(loopDir, state);
-  const verdict = analyze(state, {}, {
+  // Before anything the counters say: they would be counted from what was changed.
+  const changed = limitsChanged(loopDir, readObject(statePath), { resume: true });
+  const cap = changed.length ? null : pastCap(loopDir, readObject(statePath));
+  let verdict = changed.length ? { stop: true, status: 'stuck', reason: 'limits-changed', detail: changedText(loopDir, changed) } : cap ? { stop: true, status: state.status, reason: 'cap-spent', detail: capText(loopDir, cap) } : analyze(state, {}, {
     critique,
     handsOff: handsOffFor(loopDir, state),
     ruling: rulingResolves(loopDir, state, critique),
@@ -943,6 +958,8 @@ function main(argv) {
     claudeCode: process.env.CLAUDECODE === '1',
   });
   warn(verdict.warnings);
+  const way = verdict.stop && !verdict.error && !cap ? wayPast(loopDir, state, verdict.reason) : null;
+  if (way) verdict = { ...verdict, detail: `${verdict.detail}\n${way}` };
   if (args.includes('--json')) {
     process.stdout.write(JSON.stringify({ ...verdict, plugin: pluginVersion() }, null, 2) + '\n');
   } else if (verdict.error) {
@@ -951,7 +968,7 @@ function main(argv) {
     process.stderr.write(`loop-breaker: ${verdict.reason} — ${verdict.detail}\n`);
     return 1;
   } else if (verdict.stop) {
-    process.stdout.write(`STOP (${verdict.reason}) [plugin v${pluginVersion()}] -> set status: "${verdict.status}"\n${verdict.detail}\n`);
+    process.stdout.write(`STOP (${verdict.reason}) [plugin v${pluginVersion()}] -> ${verdict.reason === 'cap-spent' ? 'status stays:' : 'set status:'} "${verdict.status}"\n${verdict.detail}\n`);
   } else {
     process.stdout.write(
       `CONTINUE [plugin v${pluginVersion()}] — iteration ${verdict.counters.iteration}/${verdict.counters.max_iterations}, ` +
@@ -965,7 +982,7 @@ function main(argv) {
     }
   }
   if (verdict.error) return 1;
-  if (!verdict.stop && !['running', 'done'].includes(state.status) && !args.includes('--json')) startAct(statePath);
+  if (!verdict.stop && state.status !== 'done' && !args.includes('--json')) startAct(statePath, loopDir);
   return verdict.stop ? 2 : 0;
 }
 

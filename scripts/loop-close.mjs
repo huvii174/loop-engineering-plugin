@@ -35,6 +35,7 @@ import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { addGate, doneCheck, formatProblems, snapshotOf } from './loop-scope.mjs';
+import { changedText, EPIC_LINK, epicLinkOf, limitsChanged } from './loop-limits.mjs';
 import { addChanged } from './loop-lock.mjs';
 
 /** The flags loop-close takes; anything else, a flag given twice, or a value-taking flag with no value refuses. */
@@ -302,7 +303,6 @@ function criteriaOf(file, reg, kinds = false) {
   });
 }
 
-const EPIC_LINK = /^\s*Epic:\s*(\S+)\s*—\s*backlog item #(\d+)/;
 const ANY_CRITERION = /^\s*[-*+]\s*\[[ xX]\]\s*\**\s*C\d+/i;
 const ANY_AC = /^\s*[-*+]\s*\[[ xX]\]\s*\**\s*AC\d+/i;
 
@@ -756,6 +756,8 @@ function main(argv) {
     if (liveState !== null) {
       let state = null;
       try { state = JSON.parse(liveState); } catch { refuse(`${join(dir, 'state.json')} is not JSON — the done check cannot read it.`); }
+      const changed = limitsChanged(dir, state);
+      if (changed.length) refuse(`limits-changed\n${changedText(dir, changed)}`);
       const goalText = readIfExists(join(dir, 'goal.md')) ?? '';
       const check = doneCheck({ state, goalText, root: dirname(resolve(dir)), files: 'all' });
       addChanged(check, snapshotOf(dir, state?.run_id), dirname(resolve(dir)), goalText); // before the backlog says done, not after
@@ -825,12 +827,6 @@ function integrationPoint(dir) {
     if (!(e instanceof Refusal)) throw e;
     return { refusal: e.message };
   }
-}
-
-/** The `Epic: <slug> — backlog item #N` line of a goal.md's text, or null — no other shape is read. */
-function epicLinkOf(text) {
-  const m = (text ?? '').match(new RegExp(EPIC_LINK.source, 'm'));
-  return m ? { slug: m[1], item: Number(m[2]) } : null;
 }
 
 /**

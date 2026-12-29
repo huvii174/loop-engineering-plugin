@@ -278,7 +278,7 @@ try {
     const r = p.script('loop-breaker.mjs');
     eq([r.status, p.status(), /^status designed → running/m.test(r.stdout)], [0, 'running', true]);
     const now = JSON.parse(p.read('.loop/state.json'));
-    eq({ ...now, status: 0, updated: 0 }, { ...template, status: 0, updated: 0 });
+    eq({ ...now, status: 0, updated: 0 }, { ...template, status: 0, updated: 0, limits_record: 'required' });
     eq([edit(p, 'test/a.test.mjs'), edit(p, '.loop/goal.md')], ['test/a.test.mjs', '.loop/goal.md']);
     eq(/→ running/.test(p.script('loop-breaker.mjs').stdout), false);
   });
@@ -707,7 +707,8 @@ try {
       lock: () => JSON.parse(p.read('.loop/lock.json')),
       set: (o) => p.put('.loop/state.json', JSON.stringify({ ...p.json(), ...o })),
       begin: () => { p.script('loop-breaker.mjs'); edit(p, 'src/a.mjs'); },
-      resume: () => { p.set({ status: 'stopped-user' }); return () => { p.set({ breaker_reset_at_iteration: p.json().iteration }); p.begin(); }; },
+      user: (...a) => { const r = p.script('loop-limits.mjs', ...a, '--reason', 'r'); eq([a[0], r.status, r.stderr], [a[0], 0, '']); }, // the command the user types
+      resume: () => { p.set({ status: 'stopped-user' }); p.user('accept'); p.user('set', '--reset-breaker'); p.user('open-goal'); return p.begin; },
       verifier: (verdict, answers = '', agent_type = 'loop-engineering:loop-verifier', tail = '') => {
         const agent_id = `v${v += 1}`;
         const last_assistant_message = `## Verdict: ${verdict}\n\n### Evidence\n- ran it\n${answers && `\n### Unlock\n${answers}\n`}${tail}`;
@@ -1036,7 +1037,7 @@ try {
   });
   await check('unlock 9b: what changed in a run the breaker stopped is taken in as it goes on, and told', () => {
     for (const status of ['stopped-user', 'stopped-no-progress', 'stopped-stagnation', 'stopped-max-iterations', 'stuck']) {
-      const p = run({ passed: true }); p.set({ status, breaker_reset_at_iteration: p.json().iteration }); p.put(A, 'new\n');
+      const p = run({ passed: true }); p.set({ status }); p.user('set', '--reset-breaker'); p.put(A, 'new\n');
       const said = p.script('loop-breaker.mjs').stdout; edit(p, 'src/a.mjs');
       eq([status, p.status(), said.includes(A), ['C1', 'C2', 'C3'].filter((c) => said.includes(c)), p.stale(), p.pass('C1,C2'), p.stale()], [status, 'running', true, ['C1', 'C2'], ['C1', 'C2'], 0, 'done']);
     }

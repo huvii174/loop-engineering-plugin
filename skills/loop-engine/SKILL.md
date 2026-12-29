@@ -23,6 +23,8 @@ yet" — but only inside explicit, bounded stop conditions.
   design.md          # architecture + ordered work breakdown (design gate output)
   state.json         # machine state — single source of truth for loop position
   lock.json          # the files this run may not change, with sha256 — written by boundary-gate, never by hand
+  limits.json        # what this run is held to (Held limits, below) — written by the scripts, never by hand
+  cap.json           # (epics only) the item cap of each open epic, held the same way
   hidden-criteria/   # optional: criteria the implementer does not see (Hidden criteria, below)
   iterations/
     0001.md          # one record per iteration (append-only)
@@ -125,6 +127,8 @@ at the first natural place to summarise.
   when the next item is one.
 - `budget` / `done_at_start` — a per-run item cap ("run 3 items then report"):
   silent once `done − done_at_start ≥ budget`. `null` means all pending items.
+  Held from the first item on, and once it is spent no new item gets a first
+  iteration (Held limits, below).
 - `nudge` — the gate's own counter, never the runner's to write: same position
   (item + loop status + iteration) blocked **three** times with no progress →
   the gate lets the stop through and says the runner is halted. Progress resets
@@ -218,17 +222,17 @@ phase began, for the main session and every subagent. The act phase begins when
 `loop-breaker.mjs` answers CONTINUE on a run that is `designed` or resumed after
 a stop: it writes `running`, and so does `loop-record.mjs` on the first record of
 a `designed` run. The hook then takes the set once per run into
-`.loop/lock.json`, locked itself in every status but `done` and `stopped-user`.
-A goal the user amends while the run is stopped adds the files it names for the
-first time and those whose `Editable:` line is gone; a file the loop has made for
-an older citation stays open, and one no longer named stays locked until it gets
-an `Editable:` line. A
-directory in `Evidence:` locks nothing, so a new test beside a locked one is
-always open. A line ``- Editable: `<path>` (<reason>)`` under `## Global
-boundaries` excepts one exact path; without a reason, or for `goal.md`, it
-excepts nothing. `scripts/loop-lock.mjs list` prints the set and what each line
-does: what the goal names before the run starts, the snapshot after. An upgrade
-in mid-run, with no snapshot from iteration 0, locks `goal.md` alone.
+`.loop/lock.json`, locked itself until the run is `done` or archived.
+A goal amended at a stop, which the user opens or accepts (Held limits, below),
+adds the files it names for the first time and those whose `Editable:` line is
+gone; a file the loop has made for an older citation stays open, and one no
+longer named stays locked until it gets an `Editable:` line. A directory in
+`Evidence:` locks nothing, so a new test beside a locked one is always open. A
+line ``- Editable: `<path>` (<reason>)`` under `## Global boundaries` excepts
+one exact path; without a reason, or for `goal.md`, it excepts nothing.
+`scripts/loop-lock.mjs list` prints the set and what each line does: what the
+goal names before the run starts, the snapshot after. An upgrade in mid-run,
+with no snapshot from iteration 0, locks `goal.md` alone.
 
 It stops drift, not a determined bypass. Not covered: a shell write whose path
 is built at run time, or made by a script from an earlier command, a formatter,
@@ -244,15 +248,15 @@ of its own, a write in a `trap`, in a function called after a `cd`, or behind
 piped into a shell or an interpreter; a write tool the hook's matcher does not
 name (an MCP server's); a command longer than 200,000 characters or not read
 within its few seconds; a file under `Do not touch:` that is not locked too,
-held against the edit tools only, never against a shell write; `goal.md` and the
-evidence while the status is off `running`, by a stop the loop records itself or
-by a hand edit; any other hand edit of `state.json` (a new `run_id` starts a new
-snapshot); a scope file, and with it an acceptance, that a script writes;
-`lock.json` itself once `state.json` is gone, unreadable, `done` or
-`stopped-user`; and a project's own agent named `loop-verifier`, whose word
-counts like the plugin's. An approval is bound to a file's bytes when the
-verifier stopped, not to what it looked at. The forms that are covered are data:
-`fixtures/loop-lock/`.
+held against the edit tools only, never against a shell write; the evidence
+while the status is off `running`, by a stop the loop records itself or by a
+hand edit; a scope file, and with it an acceptance, that a script writes;
+`lock.json` itself once the run is `done`; on a run that is not held (Held
+limits, below) `goal.md` at a stop, any edit of `state.json`, and `lock.json` at
+`stopped-user` or once `state.json` is gone; and a project's own agent named
+`loop-verifier`, whose word counts like the plugin's. An approval is bound to a
+file's bytes when the verifier stopped, not to what it looked at. The forms that
+are covered are data: `fixtures/loop-lock/`.
 
 Where it cannot follow the shell it refuses, harmless or not. A write to a name
 the project has locked counts as one in the project after a `cd` to a place only
@@ -275,10 +279,11 @@ accepted:
    from.
 3. **Open.** `loop-record.mjs --verifier-agent <id>` opens each file both asked
    for and accepted, until the next record; `loop-lock.mjs list` prints it as
-   `opened`. It says on stdout what it did not open and why. The answer serves
-   the record that comes next, once. The record may carry any verdict, but for
-   one case: a file already changed with no reason is asked for by a record that
-   is no pass on it, and the pass is the one after.
+   `opened`. A stop in between shuts `goal.md` on a held run (Held limits,
+   below). It says on stdout what it did not open and why. The answer serves the
+   record that comes next, once. The record may carry any verdict, but for one
+   case: a file already changed with no reason is asked for by a record that is
+   no pass on it, and the pass is the one after.
 4. **Judge.** The next record, whatever its verdict, locks the file again as it
    then is. If it changed, every criterion whose `Evidence:` cites it (for
    `goal.md`: whose text changed, or all when any other text of it did; for a
@@ -293,14 +298,17 @@ accepted:
 While a file is open, any pass needs a verifier that approved that file as it
 is. A pass is refused, too, when `goal.md` or a file it rests on changed since
 the run began with no accepted reason. `--status done` is refused in both cases.
-A locked file found changed when a stopped run goes on is taken in as it is,
-with the same staleness and no accepted reason; one that was open stays open, on
-the reason it has, but for a `goal.md` that lost a criterion or changed its
-boundaries, and a file that a `Do not touch:` line covers by then. No reason
-opens `state.json`, `lock.json` or a file under `Do not touch:`, or anything at
-all once `goal.md` has changed without one; and inside an open `goal.md` none
-covers a criterion dropped or `## Global boundaries` changed. All but the first
-two are the user's: the user stops the run, makes the change, and resumes it.
+As a stopped run goes on, a locked file found changed is taken in as it is, with
+the same staleness and no accepted reason; one that was open stays open, on the
+reason it has, but for a `goal.md` that lost a criterion or changed its
+boundaries, and a file that a `Do not touch:` line covers by then. On a held run
+a `goal.md` that reads otherwise, an accepted reason or not, goes on only once
+the user has opened or accepted it (Held limits, below), and is shut then. No
+reason opens `state.json`, `lock.json` or a file under `Do not touch:`, or
+anything at all once `goal.md` has changed without one; and inside an open
+`goal.md` none covers a criterion dropped or `## Global boundaries` changed. All
+but the first two are the user's, at a stop: a file under `Do not touch:` is
+open then, and `goal.md` goes by Held limits, below.
 
 The recorder, not the loop, ticks in `goal.md` the criteria a pass names. When
 the file cannot be written, the tick waits in `state.json` under `unticked`, and
@@ -310,6 +318,83 @@ that a pass once named the criterion: the recorder takes none off when the text
 or the evidence changes later, and it is `done` that asks whether the pass still
 stands. A run with no `lock.json` (hooks off, Codex) records an `Unlock:` line as text and
 refuses nothing for it.
+
+**Held limits.** What decides when a run has to stop is the user's, not the loop's:
+
+| Held | From | Until |
+|---|---|---|
+| in `state.json`: `max_iterations`, `breaker_thresholds` (and `breaker`), `breaker_reset_at_iteration`, `iteration`, `history`, `record_contract_since`, `run_id`, `host` | the breaker's first CONTINUE on the run, or the first record of a `designed` one | the run is `done` or archived |
+| `goal.md`, through every stop | the same | the same |
+| an epic's item cap: `budget` and `done_at_start` in `run.json` | the first item that begins under it, or the user's `set --cap` | the epic is archived, or the user takes the cap away |
+
+The breaker writes what is held into `.loop/limits.json`, the cap into
+`.loop/cap.json`; the recorder moves the first with each record. While a run is
+held (the cap: between two items too), boundary-gate refuses to the main session
+and to every subagent an edit that changes a held value, a shell command that
+writes `state.json` or `limits.json` (once an epic has a cap, `cap.json` too,
+and that epic's `run.json` while it is there: one made anew is compared by the
+breaker), and an edit or a command that switches the hooks or this plugin off in
+Claude Code's settings. Every other field but the markers (`limits_record`,
+`scope_record`) is open to the Edit and Write tools: write `status` with them,
+all but `done`. A held value that was changed all the same is `limits-changed`:
+the breaker stops before it counts anything, and neither the recorder, `done`
+nor `loop-close.mjs close` writes, until the user has accepted it or it reads as
+held again. On a `done` run boundary-gate lets go; the others compare until it
+is archived. The archive files such a run and says so. `goal.md` is compared
+while the status is a stop: under a `running` written by hand it is the
+evaluator lock that refuses the pass and `done`.
+
+The user changes one with a command that boundary-gate refuses to you:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" show        # yours too, in a command of its own: the run, each held cap, what was changed, and why
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" set --max-iterations <new> --reason "<why>"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" set --threshold <name>=<number> --reason "<why>"
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" set --reset-breaker --reason "<what changed>"    # the failure and plateau counters start from here
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" set --cap <items from now> --epic <slug> --reason "<why>"   # "none" takes the cap away
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" open-goal --reason "<why>"                       # at a stop: you may edit goal.md until the run goes on or a record is made
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" accept      # what was changed in another way is held from now on
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-limits.mjs" restore     # what is held is written back
+```
+
+No word sets `iteration`, `history`, `record_contract_since`, `run_id` or
+`host`: `accept` takes one that the user changed by hand. `accept` alone answers
+a `limits.json` that is gone, once `iteration` and `history` agree; `restore`
+alone answers a count that disagrees with `history` while `limits.json` is
+there, and a `goal.md` that is gone.
+
+When a value has to change, tell the user why and show them the line, with the
+angle brackets filled in. A stop or a refusal that such a line answers prints
+it, for this project; show that one then. They type it with a leading `!`, or in
+any terminal. Then run the breaker: it is what lets the run go on. A `goal.md`
+changed at a stop is judged again wherever its text differs.
+
+It stops drift, as the evaluator lock does, and a shell write can hide from it in
+the same forms. Not covered besides:
+
+- a script that rewrites `state.json` and `limits.json` together; the command
+  run from a copy or a script an earlier call made, from code in another
+  language that comes as a heredoc or names no `node`, or as a quoted text piped
+  into a shell;
+- a Claude Code started anew with `LOOP_HOOKS_OFF` or `--settings`, `claude
+  plugin marketplace remove`, the CLI run by `npx`, an edit of this plugin's own
+  files, and the switches while the held run is in another worktree;
+- a record made after the breaker's stop: the recorder does not ask the breaker,
+  and the new entry can take a counter back under its threshold;
+- an edit of `state.json` in a project inside the session's own, a worktree or a
+  fixture: there the breaker alone stops on it;
+- the cap across parallel worktrees, each with a `.loop/` of its own; in a run
+  that names no epic in `state.json` or `goal.md`; in one that was made
+  `running` by hand or recorded at a stop before it began; after a `done` row of
+  the backlog is taken back; and with a `cap.json` that is gone or torn, when
+  the one in `run.json` counts;
+- any limit of a run that began under an earlier version or by a hand-written
+  `running`, or whose `iteration` and `history` disagreed before it was held:
+  the breaker holds it as it next lets it go on, once the two agree;
+- Codex (`codex/runtime.md`).
+
+`restore` brings a `state.json` that is gone back as the breaker or the recorder
+last kept it: what was written into it by hand since is lost.
 
 **Hidden criteria.** The files under `.loop/hidden-criteria/` are criteria the
 implementer works without. While a run is `running` and one is there,
@@ -382,25 +467,27 @@ too, while a locked file is open or a criterion waits for a changed one to be
 approved; the recorder, `loop-close.mjs close` and boundary-gate also refuse a
 locked file that changed with no accepted reason and, on a marked run, a
 review-fix that passed after the review gate was last recorded (`loop-review`,
-Step 6). A pass of any kind
-satisfies the criteria it names; a review-fix `fail` or `inconclusive` revokes
-nothing. Only `cited` and `read` are re-checked — `skipped` tokens never are. A
-refusal names criterion and file and writes nothing. One for the review gate
-alone is answered by the gate: the review it names, recorded with
-`--review-gate`, which is no iteration. Any other is answered by
-**re-verification**: a fresh `loop-verifier` whose payload names each refused
-criterion, its pass recorded `--kind review-fix --verdict pass --criterion <the
-ids its report marks met> --verifier-agent <id>` (the plateau counter ignores
-review-fix entries), whose scope replaces the stale one; then the review gate
-again when one is on record, and `--status done`. A verdict record on a `done` state the check refuses writes `running` and
-says why. An unmarked run closes as before, apart from the `inconclusive` rule and the
-locked files.
+Step 6). A pass of any kind satisfies the criteria it names; a review-fix `fail`
+or `inconclusive` revokes nothing. Only `cited` and `read` are re-checked —
+`skipped` tokens never are. A refusal names criterion and file and writes
+nothing. One that says `limits-changed` is the user's to answer (Held limits,
+above), and takes no iteration. One for the review gate alone is answered by the
+gate: the review it names, recorded with `--review-gate`, which is no iteration.
+Any other is answered by **re-verification**: a fresh `loop-verifier` whose
+payload names each refused criterion, its pass recorded `--kind review-fix
+--verdict pass --criterion <the ids its report marks met> --verifier-agent <id>`
+(the plateau counter ignores review-fix entries), whose scope replaces the stale
+one; then the review gate again when one is on record, and `--status done`. A
+verdict record on a `done` state the check refuses writes `running` and says
+why. An unmarked run closes as before, apart from the `inconclusive` rule and
+the locked files.
 
-**`scripts/loop-record.mjs` is the only writer of `history`.** It refuses a
-verdict outside the enum, a record the iteration-record format below refuses,
-an `iteration` that disagrees with `history`, and any `.recall-log` ID the
-record never accounts for — then empties that inbox last, so a crash between the
-two leaves the IDs to be answered again rather than lost.
+**`scripts/loop-record.mjs` alone adds to `history`;** the user's `restore`
+writes the held one back. The recorder refuses a verdict outside the enum, a
+record the iteration-record format below refuses, an `iteration` that disagrees
+with `history`, and any `.recall-log` ID the record never accounts for — then
+empties that inbox last, so a crash between the two leaves the IDs to be
+answered again rather than lost.
 
 `confidence_at_design` is the **number** the design gate closed at (min across
 dimensions). Under 95 it must be paired with `assumptions` — the numbered
@@ -428,9 +515,10 @@ is itself already archived and retires the run with it.
 counters from `history` on every run, so there is nothing there to reset. Writing
 zeros to mean "counters cleared" makes every `counter >= threshold` compare true
 and stops a brand-new run on its first check; the breaker now refuses any
-non-positive value in favour of the default and says so on stderr. To clear
-counters, set `breaker_reset_at_iteration`. The former spelling `breaker` is
-still read; setting both warns and prefers `breaker_thresholds`.
+non-positive value in favour of the default and says so on stderr. The counters
+are cleared by `breaker_reset_at_iteration`, which the user sets (Held limits,
+above). The former spelling `breaker` is still read; setting both warns and
+prefers `breaker_thresholds`.
 
 `criteria_passed` = how many success criteria are verifier-APPROVED after this
 iteration. It is what lets the breaker see a **plateau** (verdicts keep passing
@@ -606,14 +694,14 @@ check 9.
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs"   # 0 continue · 2 stop · 1 state error
 node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs" --context   # "already tried" block
-node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --help       # the only writer of history; a pass takes --verifier-agent <id>
+node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --help       # the only script that adds to history; a pass takes --verifier-agent <id>
 ```
 
 It reads `state.json.history` and decides deterministically — an instruction a
 model can drift from becomes a check it cannot. Exit `2` is final: record the
 printed reason and `status`, then stop. The table below documents what the
-script implements (thresholds overridable per-loop via a `breaker` object in
-`state.json`; reset after a `stuck` resume via `breaker_reset_at_iteration`):
+script implements (thresholds per loop in `breaker_thresholds`; the counters
+start again where the user resets them, Held limits above):
 
 **Ownership matters:** the script decides only the ⚙ rows; the others are the
 model's to detect — the script echoes `status` but will happily say CONTINUE on
@@ -629,24 +717,27 @@ a goal that is already met.
 | **Plateau** | ⚙ script | `criteria_passed` flat for 4 `kind: criterion` iterations despite passing verdicts | `stuck` |
 | **Unreadable record** | ⚙ script | a verdict outside the enum at or after `record_contract_since`, or a sub-95 design gate with no assumptions | exit `1` — fix the record |
 | **Tenth man pending** | ⚙ script | iteration 0 of a `medium`/`large` goal (no tier rounds up), or of any goal under a hands-off `run.json` or `hands_off` state, whose latest `.loop/critique/` record for `run_id` is not an APPROVE of the current goal.md + design.md (`design_hash`) captured by the hook (or recovered from the critic's transcript by `loop-critique.mjs recover`, `source: transcript`) — `source: relay` counts only with `host: "codex"`. Two open rounds (REVISE or REJECT) pass only when `tenth_man_ruling` names a `decisions/` heading written after the last of them — or, under hands-off, when the latest tenth-man-arbiter ruling is a PROCEED of the current design captured by the hook (its deferred count is printed as a warning); a REDESIGN stops the item as `stuck — redesign` | exit `1` — get the critique, the ruling, or the redesign |
+| **Limits changed** | ⚙ script | a held value reads otherwise than the recorder or the user's command left it (Held limits, above); asked before anything is counted | `stuck` |
+| **Cap spent** | ⚙ script | the epic's item cap is spent and this run has not begun | stays as it is |
 | **Advisory** | ⚙ script | any counter one short of its threshold | none — prints `ADVISORY`, exit stays `0` |
 | Verifier escalation | model | verdict `ESCALATE_HUMAN` (environment problem, risky change) | `stuck` |
 | User cancel | model | user says stop | `stopped-user` |
 
 **Budget policy — one raise at most, by the user.** `max_iterations` may be
-raised once per item, and only by the user; under `--hands-off` the raise is
-written at the item's design gate as a numbered assumption in its `goal.md`,
-never at the cap and never by the runner on its own. At the cap the breaker's
-`stopped-max-iterations` still ends the iterations. An item whose criteria are
-all verifier-APPROVED then still closes: its review gate runs, the gate's open
-findings become flags (the active epic's `epic.md` flags) instead of fix
-iterations, and the close step runs:
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`, and in an
-epic `loop-close.mjs` writes `done` on the backlog row — a refusal at the cap
-(the done check's included, "When `done` may be written" above; not the review
-gate's, which takes no iteration) has no iteration left to fix or re-verify, so
-the loop stops `stuck` with the row `stuck`. An item with any criterion not APPROVED stays
-`stopped-max-iterations`.
+raised once per item, and only by the user, who types the raise (Held limits,
+above: once a held run was raised, `set` raises it again only with `--again`);
+under `--hands-off` the raise is written at the item's design gate as a numbered
+assumption in its `goal.md`, never at the cap and never by the runner on its
+own. At the cap the breaker's `stopped-max-iterations` still ends the
+iterations. An item whose criteria are all verifier-APPROVED then still closes:
+its review gate runs, the gate's open findings become flags (the active epic's
+`epic.md` flags) instead of fix iterations, and the close step runs: `node
+"${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done`, and in an epic
+`loop-close.mjs` writes `done` on the backlog row — a refusal at the cap (the
+done check's included, "When `done` may be written" above; not the review gate's
+nor a `limits-changed`, which take no iteration) has no iteration left to fix or
+re-verify, so the loop stops `stuck` with the row `stuck`. An item with any
+criterion not APPROVED stays `stopped-max-iterations`.
 
 No-progress is the backstop for thrashing where every attempt fails
 *differently* — five distinct errors from five distinct approaches — which
@@ -681,9 +772,9 @@ counter (an `inconclusive` round is not: it is the counted way to say a check
 could not decide), which makes an unjustified ESCALATE_HUMAN the cheapest way to launder a
 stuck loop. The verifier owes a proof block — command, exact error, the retry it
 already tried, and the fact that makes the failure environmental rather than
-behavioral — and a verdict without it is a REJECT. The same applies to
-`breaker_reset_at_iteration`: set it only when the user has named what changed,
-and record that reason in the iteration record.
+behavioral — and a verdict without it is a REJECT. The same applies to a reset of
+the breaker: it is the user's, with what changed as its reason (Held limits,
+above), and that reason goes into the next iteration record too.
 
 The script handles signature normalization for you (timestamps, hex addresses,
 paths → basenames, numbers → `#`) so "the same error" means the same signature,

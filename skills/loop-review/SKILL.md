@@ -226,13 +226,15 @@ afterwards, so no later reader could tell a thorough gate from a skipped one. A
 clean gate records that it was clean; silence is not a result.
 
 
-Gate clears (no unrefuted blocker/major) → write `done` with
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done` and proceed to
-memory compounding. A refusal for the gate alone asks for the gate again, at the budget
-cap too. Any other names the stale or unsatisfied criteria: answer it by
-re-verification ("When `done` may be written" in the loop-engine skill) — at the
-budget cap, by `stuck`. At the budget cap, open findings are flags rather than fix
-iterations (the budget policy in the loop-engine skill). Findings worth keeping (a real gotcha, a pattern, a dead
+Gate clears (no unrefuted blocker/major) → write `done` with `node
+"${CLAUDE_PLUGIN_ROOT}/scripts/loop-record.mjs" --status done` and proceed to
+memory compounding. A refusal for the gate alone asks for the gate again, at the
+budget cap too. One that says `limits-changed` is the user's to answer
+(loop-engine skill, Held limits). Any other names the stale or unsatisfied
+criteria: answer it by re-verification ("When `done` may be written" in the
+loop-engine skill) — at the budget cap, by `stuck`. At the budget cap, open
+findings are flags rather than fix iterations (the budget policy in the
+loop-engine skill). Findings worth keeping (a real gotcha, a pattern, a dead
 hypothesis from a refuted fix) go into scratch for distillation; the review
 summary (dimensions run, findings confirmed/refuted/fixed) goes into the final
 iteration record.
@@ -256,8 +258,9 @@ has closed (`loop-close.mjs close` says so): the same charter over the items
 closed so far, before the next item's design gate — which cannot archive that
 item's run (`loop-archive.mjs run`) until the gate is recorded with
 `--epic-gate`. An integration row it appends runs next, before the items after
-the point. When the point is also the last non-integration row, the two are one
-gate.
+the point; under a spent item cap it waits, as any new item does, for the user's
+`set --cap` (loop-engine skill, Held limits). When the point is also the last
+non-integration row, the two are one gate.
 
 **Charter — cross-item only**, one fresh reviewer per line, in parallel:
 - a sibling site one item fixed and another item left standing;

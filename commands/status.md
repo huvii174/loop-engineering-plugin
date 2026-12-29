@@ -55,12 +55,13 @@ outcome. Omit this section if every record says "none".
 
 ## 5. Breaker standing
 
-Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs" --json` and report the
-counters as one line (iteration/budget, stagnation, frustration, consecutive
-fails, criteria-flat, bookkeeping), followed by each `ADVISORY` verbatim. An
-advisory is the breaker's last warning before it fires; a dashboard that hides
-it is worse than no dashboard. Reading the state is read-only, so this is safe
-here.
+Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/loop-breaker.mjs" --json` and report
+the counters as one line (iteration/budget, stagnation, frustration, consecutive
+fails, criteria-flat, bookkeeping), followed by each `ADVISORY` verbatim. On
+`limits-changed` or `cap-spent` it counts nothing: report its `detail` instead.
+An advisory is the breaker's last warning before it fires; a dashboard that
+hides it is worse than no dashboard. Reading the state is read-only, so this is
+safe here.
 
 ## 6. Parallel slices (only when `.loop/parallel.json` exists)
 

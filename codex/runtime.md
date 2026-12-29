@@ -108,6 +108,16 @@ inside an invoked workflow:
   accept, change it in the next iteration, then verify again every criterion
   that cites it. The recorder keeps the `Unlock:` line as text and checks none of
   this; it does tick the criteria a pass names.
+- Held limits (`skills/loop-engine/SKILL.md`) are rules without a lock on a run
+  with `"host": "codex"`: no snapshot is taken, and no change of one is refused
+  or stops the run. Change a value it lists, the item cap or, at a stop,
+  `goal.md` only when the user has said so in this conversation: `goal.md` with
+  an edit, a value by `scripts/loop-limits.mjs set`, run for them with their
+  reason. An item cap that `set --cap` wrote is the one exception: between two
+  items `set` refuses while `run.json` says another, until `accept` or
+  `restore`. Put that reason on the next record's `Injected:` line. Tell the
+  user, too, when the run before this one in `.loop/archive/` ended unfinished:
+  no `FOLLOWS` line is printed.
 - Nothing hides `.loop/hidden-criteria/` here: the implementer can read every file
   in it, so a criterion kept there judges no more than one in `.loop/goal.md`.
 - Run `scripts/loop-breaker.mjs` before each iteration. Exit 2 stops the loop;
